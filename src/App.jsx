@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, HeartPulse, LogOut, MapPin, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, LogOut, MapPin, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
 import ExerciseCategories from './ExerciseCategories'
@@ -88,9 +88,13 @@ function App() {
     return <main className={`workspace-shell font-${fontSize}${darkMode ? ' dark-mode' : ''}${highContrast ? ' high-contrast' : ''}`}><PatientWorkspace user={authenticatedUser} onLogout={handleLogout} /></main>
   }
 
+  if (activeView === 'contacto') {
+    return <main className={`home-shell font-${fontSize}${darkMode ? ' dark-mode' : ''}${highContrast ? ' high-contrast' : ''}`}><ContactView onBack={() => goTo('inicio')} /></main>
+  }
+
   return (
     <main className={`${activeView === 'inicio' || activeView === 'modos' ? 'home-shell' : 'app-shell'} font-${fontSize}${darkMode ? ' dark-mode' : ''}${highContrast ? ' high-contrast' : ''}`}>
-      {activeView === 'inicio' ? <HomeView onPlay={() => goTo('modos')} onLogin={() => setShowLogin(true)} onSettings={() => setShowProfile(true)} onHelp={() => setShowHelp(true)} onAbout={() => setShowAbout(true)} /> : activeView === 'modos' ? <GuestModesView onBack={() => goTo('inicio')} onStart={openExercise} onLogin={() => setShowLogin(true)} openCategory={openCategory} setOpenCategory={setOpenCategory} /> : <>
+      {activeView === 'inicio' ? <HomeView onPlay={() => goTo('modos')} onLogin={() => setShowLogin(true)} onSettings={() => setShowProfile(true)} onHelp={() => setShowHelp(true)} onAbout={() => setShowAbout(true)} onContact={() => goTo('contacto')} /> : activeView === 'modos' ? <GuestModesView onBack={() => goTo('inicio')} onStart={openExercise} onLogin={() => setShowLogin(true)} openCategory={openCategory} setOpenCategory={setOpenCategory} /> : <>
         <aside className="sidebar">
           <div className="brand-mark" aria-label="ReHabita"><span className="brand-symbol"><HeartPulse aria-hidden="true" /></span><span>ReHabita</span></div>
           <div className="profile-chip"><div className="avatar-small">LS</div><div><strong>Lucía</strong><span>Paciente</span></div></div>
@@ -113,7 +117,7 @@ function App() {
   )
 }
 
-function HomeView({ onPlay, onLogin, onSettings, onHelp, onAbout }) {
+function HomeView({ onPlay, onLogin, onSettings, onHelp, onAbout, onContact }) {
   return <section className="reference-home">
     <div className="home-blob blob-top"></div><div className="home-blob blob-bottom"></div>
     <button className="corner-action settings-action" type="button" onClick={onSettings}><span>⚙</span><small>Configuración</small></button>
@@ -121,8 +125,29 @@ function HomeView({ onPlay, onLogin, onSettings, onHelp, onAbout }) {
     <div className="home-brand"><h1>ReHabita</h1><p>Ejercicios que te acompañan <span>♡</span></p></div>
     <div className="home-main"><div className="home-actions"><button className="home-card play-card" onClick={onPlay}><span className="home-card-icon">▶</span><strong>JUGAR COMO INVITADO</strong><small>Comenzar ejercicios</small></button><button className="home-card login-card" onClick={onLogin}><span className="home-card-icon login-icon">●</span><strong>INICIAR SESIÓN</strong><small>Guardar mis avances</small></button></div></div>
     <div className="guided-strip"><span className="bulb">●</span><div><strong>Movimientos guiados</strong><small>A tu ritmo, según tus necesidades</small></div><HeartPulse className="guided-heart-icon" aria-hidden="true" /></div>
-    <div className="home-footer"><div className="current-profile guest-status"><span>●</span><small>Estás usando ReHabita</small><strong>como invitado</strong><p>Iniciá sesión para guardar tus avances.</p></div><button className="about-button" onClick={onAbout}>¿Qué es ReHabita?</button></div>
+    <div className="home-footer">
+      <div className="current-profile guest-status"><span>●</span><small>Estás usando ReHabita</small><strong>como invitado</strong><p>Iniciá sesión para guardar tus avances.</p></div>
+      <div className="home-footer-actions">
+        <button className="about-button" onClick={onAbout}>¿Qué es ReHabita?</button>
+        <button className="about-button contact-button" onClick={onContact}><ContactRound aria-hidden="true" /> Contacto</button>
+      </div>
+    </div>
   </section>
+}
+
+function ContactView({ onBack }) {
+  return (
+    <section className="contact-page">
+      <button type="button" className="contact-back" onClick={onBack}>Volver al inicio</button>
+      <div className="contact-content">
+        <h1>¡Hola! Soy Lucía Salgado.</h1>
+        <p>Estudiante de Desarrollo de Software y la creadora de Rehabita, un proyecto que fue parte de mi formación académica y que busca convertirse en una herramienta de rehabilitación pensada para acompañar a profesionales y pacientes durante la realización de ejercicios. Este proyecto es el resultado de mucho aprendizaje, dedicación y ganas de crear algo que pueda ser útil.</p>
+        <h2>¿Te gustaría utilizar Rehabita en tus terapias?</h2>
+        <p>Si sos profesional y te interesa incorporar Rehabita como herramienta de apoyo en tus terapias, o simplemente querés saber más sobre el proyecto, ¡podés contactarme!</p>
+        <a className="contact-email" href="mailto:luciasalgado2@outlook.com">📩 luciasalgado2@outlook.com</a>
+      </div>
+    </section>
+  )
 }
 
 function GuestModesView({ onBack, onStart, onLogin, openCategory, setOpenCategory }) {
