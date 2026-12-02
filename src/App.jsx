@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, LogOut, MapPin, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
@@ -7,6 +7,11 @@ import ExercisePlayer from './ExercisePlayer'
 import { exerciseAnimations } from './exerciseAnimations'
 import TherapistAgenda from './TherapistAgenda'
 import { exerciseCategories } from '../shared/exercises'
+import {
+  hasUnsavedAccessibilityChanges,
+  loadAccessibilitySettings,
+  saveAccessibilitySettings,
+} from './accessibilitySettings'
 import './App.css'
 
 function App() {
@@ -18,16 +23,11 @@ function App() {
   const [showLogin, setShowLogin] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
-  const [fontSize, setFontSize] = useState(() => {
-    const savedFontSize = window.localStorage.getItem('rehabita-font-size')
-    return ['normal', 'large', 'extra-large'].includes(savedFontSize) ? savedFontSize : 'normal'
-  })
-  const [darkMode, setDarkMode] = useState(false)
-  const [highContrast, setHighContrast] = useState(false)
-
-  useEffect(() => {
-    window.localStorage.setItem('rehabita-font-size', fontSize)
-  }, [fontSize])
+  const [savedAccessibilitySettings, setSavedAccessibilitySettings] = useState(() =>
+    loadAccessibilitySettings(window.localStorage)
+  )
+  const [accessibilitySettings, setAccessibilitySettings] = useState(savedAccessibilitySettings)
+  const { fontSize, darkMode, highContrast } = accessibilitySettings
 
   useEffect(() => {
     apiRequest('/api/auth/me')
@@ -68,6 +68,23 @@ function App() {
     setShowLogin(false)
   }
 
+  const saveSettings = (settings) => {
+    saveAccessibilitySettings(settings, window.localStorage)
+    setSavedAccessibilitySettings(settings)
+    setAccessibilitySettings(settings)
+    setShowProfile(false)
+  }
+
+  const discardSettings = () => {
+    setAccessibilitySettings(savedAccessibilitySettings)
+    setShowProfile(false)
+  }
+
+  const openSettings = () => {
+    setAccessibilitySettings(savedAccessibilitySettings)
+    setShowProfile(true)
+  }
+
   if (activeView === 'ejercicio') {
     if (!canGuestAccessExercise(selectedExercise?.id)) {
       return <main className={`home-shell font-${fontSize}${darkMode ? ' dark-mode' : ''}${highContrast ? ' high-contrast' : ''}`}><GuestModesView onBack={() => goTo('inicio')} onStart={openExercise} onLogin={() => setShowLogin(true)} openCategory={openCategory} setOpenCategory={setOpenCategory} /></main>
@@ -94,7 +111,7 @@ function App() {
 
   return (
     <main className={`${activeView === 'inicio' || activeView === 'modos' ? 'home-shell' : 'app-shell'} font-${fontSize}${darkMode ? ' dark-mode' : ''}${highContrast ? ' high-contrast' : ''}`}>
-      {activeView === 'inicio' ? <HomeView onPlay={() => goTo('modos')} onLogin={() => setShowLogin(true)} onSettings={() => setShowProfile(true)} onHelp={() => setShowHelp(true)} onAbout={() => setShowAbout(true)} onContact={() => goTo('contacto')} /> : activeView === 'modos' ? <GuestModesView onBack={() => goTo('inicio')} onStart={openExercise} onLogin={() => setShowLogin(true)} openCategory={openCategory} setOpenCategory={setOpenCategory} /> : <>
+      {activeView === 'inicio' ? <HomeView onPlay={() => goTo('modos')} onLogin={() => setShowLogin(true)} onSettings={openSettings} onHelp={() => setShowHelp(true)} onAbout={() => setShowAbout(true)} onContact={() => goTo('contacto')} /> : activeView === 'modos' ? <GuestModesView onBack={() => goTo('inicio')} onStart={openExercise} onLogin={() => setShowLogin(true)} openCategory={openCategory} setOpenCategory={setOpenCategory} /> : <>
         <aside className="sidebar">
           <div className="brand-mark" aria-label="ReHabita"><span className="brand-symbol"><HeartPulse aria-hidden="true" /></span><span>ReHabita</span></div>
           <div className="profile-chip"><div className="avatar-small">LS</div><div><strong>Lucía</strong><span>Paciente</span></div></div>
@@ -102,14 +119,14 @@ function App() {
             <button className={activeView === 'modos' ? 'nav-item active' : 'nav-item'} onClick={() => goTo('modos')}><span>⌂</span> Jugar</button>
             <button className={activeView === 'progreso' ? 'nav-item active' : 'nav-item'} onClick={() => goTo('progreso')}><span>↗</span> Mi progreso</button>
           </nav>
-          <div className="sidebar-bottom"><button className="nav-item" onClick={() => setShowProfile(true)}><span>⚙</span> Configuración</button><button className="help-link" onClick={() => setShowHelp(true)}><span>?</span> ¿Necesitás ayuda?</button></div>
+          <div className="sidebar-bottom"><button className="nav-item" onClick={openSettings}><span>⚙</span> Configuración</button><button className="help-link" onClick={() => setShowHelp(true)}><span>?</span> ¿Necesitás ayuda?</button></div>
         </aside>
         <section className="content-area">
-          <header className="topbar"><div className="breadcrumb"><span className="status-dot"></span> Práctica de hoy <span>/</span> {activeView === 'modos' ? 'Jugar' : activeView === 'ejercicio' ? 'Ejercicio' : 'Mi progreso'}</div><button className="therapist-button" onClick={() => setShowProfile(true)}><span>●</span> Modo terapeuta <b>›</b></button></header>
+          <header className="topbar"><div className="breadcrumb"><span className="status-dot"></span> Práctica de hoy <span>/</span> {activeView === 'modos' ? 'Jugar' : activeView === 'ejercicio' ? 'Ejercicio' : 'Mi progreso'}</div><button className="therapist-button" onClick={openSettings}><span>●</span> Modo terapeuta <b>›</b></button></header>
           <ProgressView />
         </section>
       </>}
-      {showProfile && <SettingsModal onClose={() => setShowProfile(false)} fontSize={fontSize} setFontSize={setFontSize} darkMode={darkMode} setDarkMode={setDarkMode} highContrast={highContrast} setHighContrast={setHighContrast} />}
+      {showProfile && <SettingsModal settings={savedAccessibilitySettings} onClose={() => setShowProfile(false)} onPreview={setAccessibilitySettings} onSave={saveSettings} onDiscard={discardSettings} />}
       {showLogin && <LoginModal onClose={() => setShowLogin(false)} onAuthenticated={handleAuthenticated} />}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
@@ -187,7 +204,99 @@ function ExerciseDetailView({ exercise, onBack }) {
 
 function ProgressView() { return <div className="page-content compact-page"><p className="eyebrow">MI PROGRESO</p><h1>Mi progreso <span>↗</span></h1><p className="intro">Cada práctica cuenta. Mirá todo lo que ya lograste.</p><div className="progress-summary"><div><span className="eyebrow">ESTE MES</span><strong>14</strong><span>sesiones completadas</span></div><div className="progress-bar-wrap"><div className="progress-label"><span>Meta del mes</span><b>70%</b></div><div className="progress-bar"><span></span></div><small>6 sesiones para alcanzar tu meta</small></div></div><div className="achievement"><span>✦</span><div><strong>¡Vas muy bien!</strong><p>Completaste ejercicios durante 3 semanas seguidas.</p></div></div></div> }
 
-function SettingsModal({ onClose, fontSize, setFontSize, darkMode, setDarkMode, highContrast, setHighContrast }) { return <div className="modal-backdrop" onClick={onClose}><section className="settings-modal" onClick={(event) => event.stopPropagation()}><button className="close-button" onClick={onClose}>×</button><p className="eyebrow">ACCESIBILIDAD</p><h2>Configuración</h2><p>Personalizá la interfaz para que sea más cómoda.</p><fieldset className="settings-group"><legend>Tamaño de letra</legend><div className="font-options"><button type="button" className={fontSize === 'normal' ? 'font-option active' : 'font-option'} onClick={() => setFontSize('normal')}>Normal</button><button type="button" className={fontSize === 'large' ? 'font-option active' : 'font-option'} onClick={() => setFontSize('large')}>Grande</button><button type="button" className={fontSize === 'extra-large' ? 'font-option active' : 'font-option'} onClick={() => setFontSize('extra-large')}>Muy grande</button></div></fieldset><label className="setting-toggle"><span><strong>Modo oscuro</strong><small>Reduce el brillo de la pantalla</small></span><input type="checkbox" checked={darkMode} onChange={(event) => setDarkMode(event.target.checked)} /></label><label className="setting-toggle"><span><strong>Alto contraste</strong><small>Mejora la lectura de textos y controles</small></span><input type="checkbox" checked={highContrast} onChange={(event) => setHighContrast(event.target.checked)} /></label><button className="primary-button settings-save" onClick={onClose}>Guardar ajustes</button></section></div> }
+function SettingsModal({ settings, onClose, onPreview, onSave, onDiscard }) {
+  const [draft, setDraft] = useState(() => ({ ...settings }))
+  const [showSaveConfirmation, setShowSaveConfirmation] = useState(false)
+  const hasChanges = hasUnsavedAccessibilityChanges(settings, draft)
+
+  const updateDraft = (changes) => {
+    const nextDraft = { ...draft, ...changes }
+    setDraft(nextDraft)
+    onPreview(nextDraft)
+  }
+
+  const requestClose = useCallback(() => {
+    if (hasChanges) {
+      setShowSaveConfirmation(true)
+      return
+    }
+    onClose()
+  }, [hasChanges, onClose])
+
+  useEffect(() => {
+    const handleKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      if (showSaveConfirmation) {
+        setShowSaveConfirmation(false)
+      } else {
+        requestClose()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [hasChanges, requestClose, showSaveConfirmation])
+
+  return (
+    <div className="modal-backdrop" onClick={(event) => {
+      if (event.target === event.currentTarget) requestClose()
+    }}>
+      <section
+        className="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="accessibility-settings-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <button type="button" className="close-button" onClick={requestClose} aria-label="Cerrar configuración">×</button>
+        <p className="eyebrow">ACCESIBILIDAD</p>
+        <h2 id="accessibility-settings-title">Configuración</h2>
+        <p>Personalizá la interfaz para que sea más cómoda.</p>
+        <fieldset className="settings-group">
+          <legend>Tamaño de letra</legend>
+          <div className="font-options">
+            <button type="button" className={draft.fontSize === 'normal' ? 'font-option active' : 'font-option'} onClick={() => updateDraft({ fontSize: 'normal' })}>Normal</button>
+            <button type="button" className={draft.fontSize === 'large' ? 'font-option active' : 'font-option'} onClick={() => updateDraft({ fontSize: 'large' })}>Grande</button>
+            <button type="button" className={draft.fontSize === 'extra-large' ? 'font-option active' : 'font-option'} onClick={() => updateDraft({ fontSize: 'extra-large' })}>Muy grande</button>
+          </div>
+        </fieldset>
+        <label className="setting-toggle">
+          <span><strong>Modo oscuro</strong><small>Reduce el brillo de la pantalla</small></span>
+          <input type="checkbox" checked={draft.darkMode} onChange={(event) => updateDraft({ darkMode: event.target.checked })} />
+        </label>
+        <label className="setting-toggle">
+          <span><strong>Alto contraste</strong><small>Mejora la lectura de textos y controles</small></span>
+          <input type="checkbox" checked={draft.highContrast} onChange={(event) => updateDraft({ highContrast: event.target.checked })} />
+        </label>
+        <button type="button" className="primary-button settings-save" onClick={() => onSave(draft)}>Guardar ajustes</button>
+      </section>
+      {showSaveConfirmation && (
+        <div className="modal-backdrop accessibility-confirmation-backdrop">
+          <section
+            className="accessibility-confirmation"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="accessibility-confirmation-title"
+            aria-describedby="accessibility-confirmation-message"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="close-button"
+              aria-label="Volver a configuración"
+              onClick={() => setShowSaveConfirmation(false)}
+            >×</button>
+            <h2 id="accessibility-confirmation-title">¿Querés guardar los cambios?</h2>
+            <p id="accessibility-confirmation-message">Tenés modificaciones de accesibilidad sin guardar. ¿Qué querés hacer antes de salir?</p>
+            <div className="accessibility-confirmation-actions">
+              <button type="button" className="primary-button" onClick={() => onSave(draft)}>Guardar cambios</button>
+              <button type="button" className="delete-cancel-button" onClick={onDiscard}>Descartar cambios</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function HelpModal({ onClose }) { return <div className="modal-backdrop" onClick={onClose}><section className="help-modal" onClick={(event) => event.stopPropagation()}><button className="close-button" onClick={onClose}>×</button><p className="eyebrow">AYUDA</p><h2>Estamos para ayudarte</h2><p className="help-intro">Usá estas indicaciones cuando tengas una duda durante el juego.</p><section className="help-section"><h3>Si un movimiento resulta incómodo</h3><p>Detené el ejercicio y descansá. No fuerces el cuerpo ni continúes si sentís dolor, mareo o falta de aire.</p><p>Para retomar, esperá a sentirte bien y hacé el movimiento más despacio. Si la molestia continúa, hablá con tu terapeuta.</p></section><section className="therapist-contact"><p className="eyebrow">CONTACTO DEL TERAPEUTA</p><h3>Adriana Boffelli</h3><a href="tel:+5492245477996">+54 9 2245 47-7996</a><address>Dolores, Buenos Aires<br />Calle Mar del Plata 47</address></section><button className="primary-button help-close" onClick={onClose}>Entendido</button></section></div> }
 
