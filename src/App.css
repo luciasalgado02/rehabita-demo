@@ -306,6 +306,17 @@
 .patient-form label { display: grid; gap: 6px; color: var(--ink); font-size: calc(12px * var(--text-scale, 1)); font-weight: 700; }
 .patient-form input { width: 100%; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: #fbfefe; }
 .patient-form .primary-button { grid-column: 1 / -1; justify-self: start; margin: 3px 0 0; }
+.password-input-wrap { position: relative; display: flex; align-items: center; width: 100%; min-width: 0; }
+.password-input-wrap input { box-sizing: border-box; padding-right: 44px; }
+.password-visibility-toggle { position: absolute; top: 50%; right: 6px; width: 34px; height: 34px; display: grid; place-items: center; transform: translateY(-50%); padding: 0; border: 0; border-radius: 8px; color: var(--muted); background: transparent; cursor: pointer; }
+.password-visibility-toggle:hover { color: var(--mint-dark); background: var(--mint-pale); }
+.password-visibility-toggle:focus-visible { outline: 3px solid rgba(104, 185, 170, .4); outline-offset: 1px; }
+.login-modal .password-input-wrap { margin-top: 7px; }
+.login-modal .password-input-wrap input { margin-top: 0; }
+.patient-password-field { min-width: 0; display: grid; align-content: start; gap: 6px; }
+.patient-password-field label { margin: 0; }
+.patient-password-help { color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); font-weight: 400; line-height: 1.4; }
+.dark-mode .password-visibility-toggle:hover { color: var(--mint); background: #29403f; }
 .dark-mode.workspace-shell { background: linear-gradient(135deg, #172525 0%, #203333 66%, #302d24 100%); }
 .dark-mode .workspace-card { background: rgba(32, 51, 51, .92); }
 .dark-mode .patient-list li, .dark-mode .patient-form input { color: var(--ink); background: #29403f; }

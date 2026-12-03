@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, History, LogOut, MapPin, MessageSquare, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, Eye, EyeOff, HeartPulse, History, LogOut, MapPin, MessageSquare, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
 import ExerciseCategories from './ExerciseCategories'
@@ -304,10 +304,27 @@ function AboutModal({ onClose }) {
   return <div className="modal-backdrop" onClick={onClose}><section className="about-modal" onClick={(event) => event.stopPropagation()}><button className="close-button" onClick={onClose}>×</button><p className="eyebrow">SOBRE REHABITA</p><h2>Una herramienta para acompañarte</h2><p className="about-intro">ReHabita es una herramienta digital de apoyo para realizar ejercicios de rehabilitación de los miembros superiores.</p><div className="about-points"><section><span>✦</span><div><h3>Un complemento para tu terapia</h3><p>Te acompaña a realizar las actividades indicadas por un profesional especializado en la rehabilitación de miembros superiores. Usala siguiendo sus indicaciones.</p></div></section><section><span>→</span><div><h3>No reemplaza la atención profesional</h3><p>ReHabita no reemplaza la evaluación, el seguimiento ni el tratamiento de un profesional.</p></div></section><section><span>●</span><div><h3>¿Cómo empezar?</h3><p>Podés probar algunos ejercicios como invitado. Si iniciás sesión como paciente, vas a poder guardar tus avances y acceder a más opciones.</p></div></section></div><button className="primary-button about-close" onClick={onClose}>Entendido</button></section></div>
 }
 
+function PasswordVisibilityToggle({ isVisible, onToggle }) {
+  return (
+    <button
+      type="button"
+      className="password-visibility-toggle"
+      aria-label={isVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+      aria-pressed={isVisible}
+      onClick={onToggle}
+    >
+      {isVisible
+        ? <EyeOff size={18} aria-hidden="true" />
+        : <Eye size={18} aria-hidden="true" />}
+    </button>
+  )
+}
+
 function LoginModal({ onClose, onAuthenticated }) {
   const [role, setRole] = useState('paciente')
   const [dni, setDni] = useState('')
   const [password, setPassword] = useState('')
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   const [csrfToken, setCsrfToken] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -346,7 +363,42 @@ function LoginModal({ onClose, onAuthenticated }) {
     }
   }
 
-  return <div className="modal-backdrop" onClick={onClose}><section className="login-modal" onClick={(event) => event.stopPropagation()}><button className="close-button" onClick={onClose} aria-label="Cerrar">×</button><p className="eyebrow">ACCESO A REHABITA</p><h2>Iniciar sesión</h2><p className="login-intro">Ingresá para guardar tu progreso y continuar tus ejercicios.</p><div className="role-tabs" role="group" aria-label="Tipo de cuenta"><button type="button" className={role === 'paciente' ? 'role-tab active' : 'role-tab'} onClick={() => { setRole('paciente'); setError('') }} aria-pressed={role === 'paciente'}>Paciente</button><button type="button" className={role === 'terapeuta' ? 'role-tab active therapist-tab' : 'role-tab therapist-tab'} onClick={() => { setRole('terapeuta'); setError('') }} aria-pressed={role === 'terapeuta'}>Terapeuta</button></div><form onSubmit={submit} noValidate><label>DNI<input type="text" inputMode="numeric" autoComplete="username" value={dni} onChange={(event) => setDni(event.target.value)} placeholder="Ingresá tu DNI" aria-describedby={error ? 'login-error' : undefined} required /></label><label>Contraseña<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Ingresá tu contraseña" required /></label>{error && <p className="form-message error-message" id="login-error" role="alert">{error}</p>}<button className="primary-button login-button" type="submit" disabled={isLoading || !csrfToken}>{isLoading ? 'Verificando…' : `Ingresar como ${role}`} {!isLoading && <span>→</span>}</button></form><button className="guest-button" onClick={onClose}>Continuar como invitado</button></section></div>
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <section className="login-modal" onClick={(event) => event.stopPropagation()}>
+        <button className="close-button" onClick={onClose} aria-label="Cerrar">×</button>
+        <p className="eyebrow">ACCESO A REHABITA</p>
+        <h2>Iniciar sesión</h2>
+        <p className="login-intro">Ingresá para guardar tu progreso y continuar tus ejercicios.</p>
+        <div className="role-tabs" role="group" aria-label="Tipo de cuenta">
+          <button type="button" className={role === 'paciente' ? 'role-tab active' : 'role-tab'} onClick={() => { setRole('paciente'); setError('') }} aria-pressed={role === 'paciente'}>Paciente</button>
+          <button type="button" className={role === 'terapeuta' ? 'role-tab active therapist-tab' : 'role-tab therapist-tab'} onClick={() => { setRole('terapeuta'); setError('') }} aria-pressed={role === 'terapeuta'}>Terapeuta</button>
+        </div>
+        <form onSubmit={submit} noValidate>
+          <label>DNI<input type="text" inputMode="numeric" autoComplete="username" value={dni} onChange={(event) => setDni(event.target.value)} placeholder="Ingresá tu DNI" aria-describedby={error ? 'login-error' : undefined} required /></label>
+          <label htmlFor="login-password">Contraseña</label>
+          <div className="password-input-wrap">
+            <input
+              id="login-password"
+              type={isPasswordVisible ? 'text' : 'password'}
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Ingresá tu contraseña"
+              required
+            />
+            <PasswordVisibilityToggle
+              isVisible={isPasswordVisible}
+              onToggle={() => setIsPasswordVisible((visible) => !visible)}
+            />
+          </div>
+          {error && <p className="form-message error-message" id="login-error" role="alert">{error}</p>}
+          <button className="primary-button login-button" type="submit" disabled={isLoading || !csrfToken}>{isLoading ? 'Verificando…' : `Ingresar como ${role}`} {!isLoading && <span>→</span>}</button>
+        </form>
+        <button className="guest-button" onClick={onClose}>Continuar como invitado</button>
+      </section>
+    </div>
+  )
 }
 
 function TherapistWorkspace({ onLogout }) {
@@ -1205,16 +1257,38 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
 
 function PatientCreationForm({ form, setForm, isSaving, onSubmit }) {
   const updateForm = (field) => (event) => setForm({ ...form, [field]: event.target.value })
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false)
   return (
     <section className="workspace-card">
       <h2>Crear cuenta de paciente</h2>
-      <p>La contraseña inicial debe tener entre 5 y 12 caracteres. Podés combinar letras, números y signos. Compartila con el paciente de forma segura.</p>
       <form className="patient-form" onSubmit={onSubmit}>
         <label>Nombre<input required maxLength={100} value={form.firstName} onChange={updateForm('firstName')} /></label>
         <label>Apellido<input required maxLength={100} value={form.lastName} onChange={updateForm('lastName')} /></label>
         <label>DNI<input required inputMode="numeric" pattern="[0-9]{7,8}" maxLength={8} value={form.dni} onChange={updateForm('dni')} /></label>
         <label>Fecha de nacimiento (opcional)<input type="date" value={form.birthDate} onChange={updateForm('birthDate')} /></label>
-        <label>Contraseña inicial<input required type="password" minLength={5} maxLength={12} autoComplete="new-password" value={form.password} onChange={updateForm('password')} /></label>
+        <div className="patient-password-field">
+          <label htmlFor="new-patient-password">Contraseña inicial</label>
+          <div className="password-input-wrap">
+            <input
+              id="new-patient-password"
+              required
+              type={isPasswordVisible ? 'text' : 'password'}
+              minLength={5}
+              maxLength={12}
+              autoComplete="new-password"
+              aria-describedby="new-patient-password-help"
+              value={form.password}
+              onChange={updateForm('password')}
+            />
+            <PasswordVisibilityToggle
+              isVisible={isPasswordVisible}
+              onToggle={() => setIsPasswordVisible((visible) => !visible)}
+            />
+          </div>
+          <small className="patient-password-help" id="new-patient-password-help">
+            La contraseña inicial debe tener entre 5 y 12 caracteres. Podés combinar letras, números y signos. Compartila con el paciente de forma segura.
+          </small>
+        </div>
         <button className="primary-button" disabled={isSaving}>{isSaving ? 'Creando…' : 'Crear paciente'} <span>→</span></button>
       </form>
     </section>
