@@ -446,7 +446,7 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
   )
 })
 
-test('therapists create, view, update, and delete appointments with validation and conflict protection', async () => {
+test('therapists create, view, update, and delete appointments with past-time validation and overlapping slots', async () => {
   const therapistClient = createClient()
   const csrf = await therapistClient('/api/auth/csrf')
   const login = await therapistClient('/api/auth/login', {
@@ -470,14 +470,17 @@ test('therapists create, view, update, and delete appointments with validation a
   assert.equal(patientCreated.status, 201)
   const appointmentPatientId = patientCreated.body.patient.id
 
-  const range = '/api/therapist/appointments?from=2026-11-01&to=2026-11-30'
+  const now = getArgentinaDateTime()
+  const tomorrow = shiftArgentinaDateTime({ ...now, time: '00:00' }, 1440)
+  const dayAfterTomorrow = shiftArgentinaDateTime(tomorrow, 1440)
+  const range = `/api/therapist/appointments?from=${tomorrow.date}&to=${dayAfterTomorrow.date}`
   assert.equal((await therapistClient('/api/therapist/appointments')).status, 400)
   assert.equal((await therapistClient('/api/therapist/appointments?from=2026-02-30&to=2026-03-01')).status, 400)
   assert.deepEqual((await therapistClient(range)).body.appointments, [])
 
   const baseAppointment = {
     patientId: appointmentPatientId,
-    date: '2026-11-05',
+    date: tomorrow.date,
     startTime: '10:00',
     endTime: '11:00',
     color: '#cdeee6',
@@ -489,6 +492,49 @@ test('therapists create, view, update, and delete appointments with validation a
     body: { ...baseAppointment, date: '2026-02-30' },
   })
   assert.equal(invalidDate.status, 400)
+
+  const pastDate = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { ...baseAppointment, date: shiftArgentinaDateTime(now, -1440).date },
+  })
+  assert.equal(pastDate.status, 400)
+  assert.match(pastDate.body.error, /fecha u horario que ya pasó/)
+
+  const pastStartTime = now.time === '23:59' ? shiftArgentinaDateTime(now, -1).time : now.time
+  const pastEndTime = pastStartTime === '23:59'
+    ? '23:59'
+    : shiftArgentinaDateTime({ date: now.date, time: pastStartTime }, 20).time
+  const pastTime = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { ...baseAppointment, date: now.date, startTime: pastStartTime, endTime: pastEndTime },
+  })
+  assert.equal(pastTime.status, 400)
+
+  const laterToday = shiftArgentinaDateTime(now, 10)
+  const laterTodayEnd = shiftArgentinaDateTime(laterToday, 20)
+  if (laterToday.date === now.date && laterTodayEnd.date === now.date) {
+    const sameDayFuture = await therapistClient('/api/therapist/appointments', {
+      method: 'POST',
+      csrfToken: login.body.csrfToken,
+      body: { ...baseAppointment, date: now.date, startTime: laterToday.time, endTime: laterTodayEnd.time },
+    })
+    assert.equal(sameDayFuture.status, 201)
+  }
+
+  const invalidDuration = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { ...baseAppointment, startTime: '11:00', endTime: '11:00' },
+  })
+  assert.equal(invalidDuration.status, 400)
+  const reversedDuration = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { ...baseAppointment, startTime: '11:00', endTime: '10:59' },
+  })
+  assert.equal(reversedDuration.status, 400)
 
   const invalidColor = await therapistClient('/api/therapist/appointments', {
     method: 'POST',
@@ -520,8 +566,8 @@ test('therapists create, view, update, and delete appointments with validation a
     INSERT INTO appointments
       (id, therapist_id, patient_id, appointment_date, start_time, end_time, color)
     VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(otherOwnerAppointmentId, patientAccountId, appointmentPatientId, '2026-11-05', '12:00', '12:30', '#dbeafe')
-  const ownerScopedList = await therapistClient('/api/therapist/appointments?from=2026-11-05&to=2026-11-05')
+  `).run(otherOwnerAppointmentId, patientAccountId, appointmentPatientId, tomorrow.date, '12:00', '12:30', '#dbeafe')
+  const ownerScopedList = await therapistClient(`/api/therapist/appointments?from=${tomorrow.date}&to=${tomorrow.date}`)
   assert.deepEqual(ownerScopedList.body.appointments.map(({ id }) => id), [created.body.appointment.id])
 
   const foreignUpdate = await therapistClient(`/api/therapist/appointments/${otherOwnerAppointmentId}`, {
@@ -541,7 +587,32 @@ test('therapists create, view, update, and delete appointments with validation a
     csrfToken: login.body.csrfToken,
     body: { ...baseAppointment, startTime: '10:30', endTime: '11:30' },
   })
-  assert.equal(overlapping.status, 409)
+  assert.equal(overlapping.status, 201)
+
+  const exactOverlap = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: baseAppointment,
+  })
+  assert.equal(exactOverlap.status, 201)
+
+  const secondPatient = await therapistClient('/api/therapist/patients', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: {
+      firstName: 'Eva',
+      lastName: 'Agenda',
+      dni: '00922222',
+      password: patientPassword,
+    },
+  })
+  assert.equal(secondPatient.status, 201)
+  const differentPatientOverlap = await therapistClient('/api/therapist/appointments', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { ...baseAppointment, patientId: secondPatient.body.patient.id },
+  })
+  assert.equal(differentPatientOverlap.status, 201)
 
   const adjacent = await therapistClient('/api/therapist/appointments', {
     method: 'POST',
@@ -554,29 +625,30 @@ test('therapists create, view, update, and delete appointments with validation a
     therapistClient('/api/therapist/appointments', {
       method: 'POST',
       csrfToken: login.body.csrfToken,
-      body: { ...baseAppointment, date: '2026-11-06', startTime: '09:00', endTime: '10:00', observations },
+      body: { ...baseAppointment, date: dayAfterTomorrow.date, startTime: '09:00', endTime: '10:00', observations },
     })
   ))
-  assert.deepEqual(concurrentAppointments.map(({ status }) => status).sort(), [201, 409])
+  assert.deepEqual(concurrentAppointments.map(({ status }) => status), [201, 201])
 
-  const conflictingUpdate = await therapistClient(`/api/therapist/appointments/${created.body.appointment.id}`, {
+  const overlappingUpdate = await therapistClient(`/api/therapist/appointments/${created.body.appointment.id}`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
     body: { ...baseAppointment, startTime: '10:30', endTime: '11:15' },
   })
-  assert.equal(conflictingUpdate.status, 409)
+  assert.equal(overlappingUpdate.status, 200)
 
+  const updatedDate = shiftArgentinaDateTime(dayAfterTomorrow, 1440)
   const updated = await therapistClient(`/api/therapist/appointments/${created.body.appointment.id}`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
-    body: { ...baseAppointment, date: '2026-11-07', startTime: '13:15', endTime: '14:00', color: '#eadcf8', observations: 'Nota actualizada' },
+    body: { ...baseAppointment, date: updatedDate.date, startTime: '13:15', endTime: '14:00', color: '#eadcf8', observations: 'Nota actualizada' },
   })
   assert.equal(updated.status, 200)
-  assert.equal(updated.body.appointment.date, '2026-11-07')
+  assert.equal(updated.body.appointment.date, updatedDate.date)
   assert.equal(updated.body.appointment.color, '#eadcf8')
   assert.equal(updated.body.appointment.observations, 'Nota actualizada')
 
-  const reloaded = await therapistClient('/api/therapist/appointments?from=2026-11-07&to=2026-11-07')
+  const reloaded = await therapistClient(`/api/therapist/appointments?from=${updatedDate.date}&to=${updatedDate.date}`)
   assert.equal(reloaded.body.appointments.length, 1)
   assert.equal(reloaded.body.appointments[0].id, created.body.appointment.id)
 
@@ -592,9 +664,30 @@ test('therapists create, view, update, and delete appointments with validation a
     body: { dni: therapistDni, password, role: 'therapist' },
   })
   assert.equal(returningLogin.status, 200)
-  const afterNewSession = await returningTherapist('/api/therapist/appointments?from=2026-11-07&to=2026-11-07')
+  const afterNewSession = await returningTherapist(`/api/therapist/appointments?from=${updatedDate.date}&to=${updatedDate.date}`)
   assert.equal(afterNewSession.body.appointments[0].id, created.body.appointment.id)
   assert.equal(afterNewSession.body.appointments[0].observations, 'Nota actualizada')
+
+  const historicalAppointmentId = randomUUID()
+  const yesterday = shiftArgentinaDateTime(now, -1440)
+  db.prepare(`
+    INSERT INTO appointments
+      (id, therapist_id, patient_id, appointment_date, start_time, end_time, color, observations)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(historicalAppointmentId, therapistId, appointmentPatientId, yesterday.date, '10:00', '10:30', '#cdeee6', 'Nota original')
+  const historicalUpdate = await returningTherapist(`/api/therapist/appointments/${historicalAppointmentId}`, {
+    method: 'PUT',
+    csrfToken: returningLogin.body.csrfToken,
+    body: { ...baseAppointment, date: yesterday.date, startTime: '10:00', endTime: '10:30', observations: 'Nota actualizada' },
+  })
+  assert.equal(historicalUpdate.status, 200)
+  assert.equal(historicalUpdate.body.appointment.observations, 'Nota actualizada')
+  const historicalReschedule = await returningTherapist(`/api/therapist/appointments/${historicalAppointmentId}`, {
+    method: 'PUT',
+    csrfToken: returningLogin.body.csrfToken,
+    body: { ...baseAppointment, date: yesterday.date, startTime: '10:30', endTime: '11:00' },
+  })
+  assert.equal(historicalReschedule.status, 400)
 
   const unknownAppointment = await returningTherapist(`/api/therapist/appointments/${randomUUID()}`, {
     method: 'DELETE',
@@ -607,7 +700,7 @@ test('therapists create, view, update, and delete appointments with validation a
     csrfToken: returningLogin.body.csrfToken,
   })
   assert.equal(deleted.status, 204)
-  assert.equal((await returningTherapist('/api/therapist/appointments?from=2026-11-07&to=2026-11-07')).body.appointments.length, 0)
+  assert.equal((await returningTherapist(`/api/therapist/appointments?from=${updatedDate.date}&to=${updatedDate.date}`)).body.appointments.length, 0)
 
   const patientClient = createClient()
   const patientCsrf = await patientClient('/api/auth/csrf')
@@ -666,7 +759,17 @@ test('patients can only see their nearest future appointment and it follows appo
 
   const now = getArgentinaDateTime()
   const futureMorning = shiftArgentinaDateTime({ ...now, time: '00:00' }, 14 * 1440 + 9 * 60)
-  const pastAppointment = await createAppointment(patient.id, shiftArgentinaDateTime(now, -60), 'Ya realizada')
+  const pastStart = shiftArgentinaDateTime(now, -60)
+  const pastAppointmentId = randomUUID()
+  db.prepare(`
+    INSERT INTO appointments
+      (id, therapist_id, patient_id, appointment_date, start_time, end_time, color, observations)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    pastAppointmentId, therapistId, patient.id, pastStart.date, pastStart.time,
+    shiftArgentinaDateTime(pastStart, 20).time, '#cdeee6', 'Ya realizada'
+  )
+  const pastAppointment = { id: pastAppointmentId }
   const nearestAppointment = await createAppointment(patient.id, futureMorning, 'Nota de la próxima cita')
   const laterAppointment = await createAppointment(patient.id, shiftArgentinaDateTime(futureMorning, 60))
   const otherPatientAppointment = await createAppointment(otherPatient.id, shiftArgentinaDateTime(futureMorning, -30), 'Nota privada de otra paciente')

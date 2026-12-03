@@ -4,6 +4,11 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypt
 import { PersistentSessionStore } from './session-store.js'
 import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
 import { exercisesById } from '../shared/exercises.js'
+import {
+  getArgentinaDateTime,
+  isAppointmentStartInPast,
+  pastAppointmentErrorMessage,
+} from '../shared/appointment-time.js'
 
 const DNI_PATTERN = /^\d{7,8}$/
 const APPOINTMENT_COLORS = new Set(['#cdeee6', '#dbeafe', '#fce7c8', '#eadcf8', '#f8d7da'])
@@ -27,23 +32,6 @@ function isCalendarDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00.000Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-function getArgentinaDateTime() {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Argentina/Buenos_Aires',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date())
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
-  return {
-    date: `${values.year}-${values.month}-${values.day}`,
-    time: `${values.hour}:${values.minute}`,
-  }
 }
 
 function isValidAppointmentInput(body) {
@@ -421,17 +409,14 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     try {
       const result = await db.withTransaction(async (tx) => {
         await tx.lockTherapist(req.user.id)
+        if (isAppointmentStartInPast(req.body.date, req.body.startTime)) {
+          return { error: 'past' }
+        }
         const patient = await tx.get(
           'SELECT id FROM patients WHERE id = ? AND therapist_id = ?',
           [req.body.patientId, req.user.id]
         )
         if (!patient) return { error: 'patient-not-found' }
-        const conflict = await tx.get(`
-          SELECT id FROM appointments
-          WHERE therapist_id = ? AND appointment_date = ? AND start_time < ? AND end_time > ?
-          LIMIT 1
-        `, [req.user.id, req.body.date, req.body.endTime, req.body.startTime])
-        if (conflict) return { error: 'conflict' }
 
         const appointmentId = randomUUID()
         await tx.run(`
@@ -457,8 +442,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         res.status(404).json({ error: 'Seleccioná un paciente de tu lista.' })
         return
       }
-      if (result.error === 'conflict') {
-        res.status(409).json({ error: 'Ese horario se superpone con otra cita. Elegí otro horario.' })
+      if (result.error === 'past') {
+        res.status(400).json({ error: pastAppointmentErrorMessage })
         return
       }
       res.status(201).json({ appointment: result.appointment })
@@ -477,21 +462,22 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       const result = await db.withTransaction(async (tx) => {
         await tx.lockTherapist(req.user.id)
         const appointment = await tx.get(
-          'SELECT id FROM appointments WHERE id = ? AND therapist_id = ?',
+          `SELECT id, appointment_date AS date, start_time AS startTime, end_time AS endTime
+           FROM appointments WHERE id = ? AND therapist_id = ?`,
           [req.params.appointmentId, req.user.id]
         )
         if (!appointment) return { error: 'not-found' }
+        const scheduleChanged = appointment.date !== req.body.date ||
+          appointment.startTime !== req.body.startTime ||
+          appointment.endTime !== req.body.endTime
+        if (scheduleChanged && isAppointmentStartInPast(req.body.date, req.body.startTime)) {
+          return { error: 'past' }
+        }
         const patient = await tx.get(
           'SELECT id FROM patients WHERE id = ? AND therapist_id = ?',
           [req.body.patientId, req.user.id]
         )
         if (!patient) return { error: 'patient-not-found' }
-        const conflict = await tx.get(`
-          SELECT id FROM appointments
-          WHERE therapist_id = ? AND appointment_date = ? AND start_time < ? AND end_time > ? AND id <> ?
-          LIMIT 1
-        `, [req.user.id, req.body.date, req.body.endTime, req.body.startTime, appointment.id])
-        if (conflict) return { error: 'conflict' }
 
         await tx.run(`
           UPDATE appointments
@@ -521,8 +507,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         res.status(404).json({ error: 'Seleccioná un paciente de tu lista.' })
         return
       }
-      if (result.error === 'conflict') {
-        res.status(409).json({ error: 'Ese horario se superpone con otra cita. Elegí otro horario.' })
+      if (result.error === 'past') {
+        res.status(400).json({ error: pastAppointmentErrorMessage })
         return
       }
       res.json({ appointment: result.appointment })

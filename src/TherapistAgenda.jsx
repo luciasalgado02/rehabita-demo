@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Trash2, X } from 'lucide-react'
 import { apiRequest } from './api'
+import {
+  getArgentinaDateTime,
+  getNextArgentinaMinute,
+  isAppointmentStartInPast,
+  pastAppointmentErrorMessage,
+} from '../shared/appointment-time.js'
 import './TherapistAgenda.css'
 
 const COLORS = [
@@ -14,6 +20,14 @@ const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const HALF_HOUR_MINUTES = 30
 const SLOT_HEIGHT = 32
 const TODAY_DATE = dateKey(new Date())
+
+function getArgentinaClock() {
+  const now = new Date()
+  return {
+    current: getArgentinaDateTime(now),
+    nextMinute: getNextArgentinaMinute(now),
+  }
+}
 
 function dateKey(date) {
   const year = date.getFullYear()
@@ -86,10 +100,34 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
   const [patientQuery, setPatientQuery] = useState('')
   const [showPatientOptions, setShowPatientOptions] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+  const [appointmentClock, setAppointmentClock] = useState(getArgentinaClock)
 
   const range = useMemo(() => getVisibleRange(view, anchorDate), [view, anchorDate])
   const rangeKey = `${range.from}:${range.to}`
   const isLoading = loadedRange !== rangeKey
+
+  useEffect(() => {
+    let timeoutId
+    const refreshClock = () => {
+      window.clearTimeout(timeoutId)
+      const now = new Date()
+      setAppointmentClock({
+        current: getArgentinaDateTime(now),
+        nextMinute: getNextArgentinaMinute(now),
+      })
+      timeoutId = window.setTimeout(
+        refreshClock,
+        60_000 - now.getSeconds() * 1_000 - now.getMilliseconds()
+      )
+    }
+
+    refreshClock()
+    window.addEventListener('focus', refreshClock)
+    return () => {
+      window.clearTimeout(timeoutId)
+      window.removeEventListener('focus', refreshClock)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -131,12 +169,18 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
   }, [appointments])
 
   const openCreateDialog = (date, startTime = '09:00') => {
-    setAnchorDate(parseDate(date))
+    const clock = getArgentinaClock()
+    const selectedDate = date < clock.nextMinute.date ? clock.nextMinute.date : date
+    const selectedStartTime = selectedDate === clock.current.date && startTime <= clock.current.time
+      ? clock.nextMinute.time
+      : startTime
+    const selectedEndTime = addMinutes(selectedStartTime, HALF_HOUR_MINUTES)
+    setAnchorDate(parseDate(selectedDate))
     setDraft({
       patientId: '',
-      date,
-      startTime,
-      endTime: addMinutes(startTime, HALF_HOUR_MINUTES),
+      date: selectedDate,
+      startTime: selectedStartTime,
+      endTime: selectedEndTime > selectedStartTime ? selectedEndTime : '23:59',
       color: COLORS[0].value,
       observations: '',
     })
@@ -178,10 +222,26 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
       setError('Elegí un paciente de la lista para continuar.')
       return
     }
+    const isEditing = dialog.mode === 'edit'
+    const scheduleChanged = !isEditing ||
+      draft.date !== dialog.appointment.date ||
+      draft.startTime !== dialog.appointment.startTime ||
+      draft.endTime !== dialog.appointment.endTime
+    if (scheduleChanged && draft.date && draft.startTime && isAppointmentStartInPast(draft.date, draft.startTime)) {
+      setError(pastAppointmentErrorMessage)
+      return
+    }
+    if (draft.startTime && draft.endTime && draft.endTime <= draft.startTime) {
+      setError('La hora de finalización debe ser posterior a la hora de inicio.')
+      return
+    }
+    if (!event.currentTarget.checkValidity()) {
+      event.currentTarget.reportValidity()
+      return
+    }
     setIsSaving(true)
     setError('')
     try {
-      const isEditing = dialog.mode === 'edit'
       const path = isEditing
         ? `/api/therapist/appointments/${encodeURIComponent(dialog.appointment.id)}`
         : '/api/therapist/appointments'
@@ -369,7 +429,9 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
           setShowPatientOptions={setShowPatientOptions}
           error={error}
           isSaving={isSaving}
+          appointmentClock={appointmentClock}
           onSubmit={submitAppointment}
+          onScheduleChange={() => setError('')}
           onCancel={() => { if (!isSaving) setDialog(null) }}
           onConfirmDelete={deleteAppointment}
           onRequestDelete={() => setDialog({ mode: 'confirm-delete', appointment: dialog.appointment })}
@@ -417,13 +479,21 @@ function TimelineAppointment({ appointment, onClick }) {
 
 function AppointmentDialog({
   dialog, draft, setDraft, patients, isLoadingPatients, patientQuery, setPatientQuery, onPatientQueryChange,
-  matchingPatients, showPatientOptions, setShowPatientOptions, error, isSaving, onSubmit,
+  matchingPatients, showPatientOptions, setShowPatientOptions, error, isSaving, appointmentClock, onSubmit, onScheduleChange,
   onCancel, onConfirmDelete, onRequestDelete,
 }) {
   const appointment = dialog.appointment
   const isEditing = dialog.mode === 'edit'
   const isConfirmingDelete = dialog.mode === 'confirm-delete'
   const selectedPatient = patients.find(({ id }) => id === draft?.patientId)
+  const originalScheduleUnchanged = isEditing &&
+    draft.date === appointment.date &&
+    draft.startTime === appointment.startTime &&
+    draft.endTime === appointment.endTime
+  const minimumDate = originalScheduleUnchanged ? undefined : appointmentClock.nextMinute.date
+  const minimumStartTime = !originalScheduleUnchanged && draft.date === appointmentClock.current.date
+    ? appointmentClock.nextMinute.time
+    : undefined
 
   if (isConfirmingDelete) {
     return (
@@ -461,7 +531,7 @@ function AppointmentDialog({
             <p>Registrá un paciente desde la sección «Nuevo paciente» y volvé a la Agenda.</p>
           </div>
         ) : (
-          <form className="agenda-appointment-form" onSubmit={onSubmit}>
+          <form className="agenda-appointment-form" noValidate onSubmit={onSubmit}>
             <div className="agenda-patient-field">
               <label htmlFor="agenda-patient-search">Paciente</label>
               <input
@@ -502,10 +572,10 @@ function AppointmentDialog({
               )}
             </div>
 
-            <label>Fecha<input type="date" required value={draft.date} onChange={(event) => setDraft((current) => ({ ...current, date: event.target.value }))} /></label>
+            <label>Fecha<input type="date" required min={minimumDate} value={draft.date} onChange={(event) => { setDraft((current) => ({ ...current, date: event.target.value })); onScheduleChange() }} /></label>
             <div className="agenda-form-row agenda-time-row">
-              <label>Hora de inicio<input type="time" required value={draft.startTime} onChange={(event) => setDraft((current) => ({ ...current, startTime: event.target.value }))} /></label>
-              <label>Hora de finalización<input type="time" required value={draft.endTime} onChange={(event) => setDraft((current) => ({ ...current, endTime: event.target.value }))} /></label>
+              <label>Hora de inicio<input type="time" required min={minimumStartTime} value={draft.startTime} onChange={(event) => { setDraft((current) => ({ ...current, startTime: event.target.value })); onScheduleChange() }} /></label>
+              <label>Hora de finalización<input type="time" required min={draft.startTime || undefined} value={draft.endTime} onChange={(event) => { setDraft((current) => ({ ...current, endTime: event.target.value })); onScheduleChange() }} /></label>
             </div>
             <label className="agenda-color-picker">Identificación visual
               <span>
