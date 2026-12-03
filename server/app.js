@@ -414,7 +414,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
 
   app.post('/api/therapist/appointments', requireCsrf, requireRole('therapist'), async (req, res, next) => {
     if (!isValidAppointmentInput(req.body)) {
-      res.status(400).json({ error: 'Revisá los datos de la cita, el horario, el color y las observaciones.' })
+      res.status(400).json({ error: 'Revisá los datos de la cita, el horario, el color y las notas.' })
       return
     }
 
@@ -469,7 +469,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
 
   app.put('/api/therapist/appointments/:appointmentId', requireCsrf, requireRole('therapist'), async (req, res, next) => {
     if (!isValidAppointmentInput(req.body)) {
-      res.status(400).json({ error: 'Revisá los datos de la cita, el horario, el color y las observaciones.' })
+      res.status(400).json({ error: 'Revisá los datos de la cita, el horario, el color y las notas.' })
       return
     }
 
@@ -782,7 +782,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
 
     const now = getArgentinaDateTime()
     const appointment = await db.get(`
-      SELECT id, appointment_date AS date, start_time AS startTime, end_time AS endTime
+      SELECT id, appointment_date AS date, start_time AS startTime, end_time AS endTime,
+        observations
       FROM appointments
       WHERE patient_id = ? AND therapist_id = ?
         AND (appointment_date > ? OR (appointment_date = ? AND start_time > ?))

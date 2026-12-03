@@ -569,12 +569,12 @@ test('therapists create, view, update, and delete appointments with validation a
   const updated = await therapistClient(`/api/therapist/appointments/${created.body.appointment.id}`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
-    body: { ...baseAppointment, date: '2026-11-07', startTime: '13:15', endTime: '14:00', color: '#eadcf8', observations: '' },
+    body: { ...baseAppointment, date: '2026-11-07', startTime: '13:15', endTime: '14:00', color: '#eadcf8', observations: 'Nota actualizada' },
   })
   assert.equal(updated.status, 200)
   assert.equal(updated.body.appointment.date, '2026-11-07')
   assert.equal(updated.body.appointment.color, '#eadcf8')
-  assert.equal(updated.body.appointment.observations, '')
+  assert.equal(updated.body.appointment.observations, 'Nota actualizada')
 
   const reloaded = await therapistClient('/api/therapist/appointments?from=2026-11-07&to=2026-11-07')
   assert.equal(reloaded.body.appointments.length, 1)
@@ -594,6 +594,7 @@ test('therapists create, view, update, and delete appointments with validation a
   assert.equal(returningLogin.status, 200)
   const afterNewSession = await returningTherapist('/api/therapist/appointments?from=2026-11-07&to=2026-11-07')
   assert.equal(afterNewSession.body.appointments[0].id, created.body.appointment.id)
+  assert.equal(afterNewSession.body.appointments[0].observations, 'Nota actualizada')
 
   const unknownAppointment = await returningTherapist(`/api/therapist/appointments/${randomUUID()}`, {
     method: 'DELETE',
@@ -666,9 +667,9 @@ test('patients can only see their nearest future appointment and it follows appo
   const now = getArgentinaDateTime()
   const futureMorning = shiftArgentinaDateTime({ ...now, time: '00:00' }, 14 * 1440 + 9 * 60)
   const pastAppointment = await createAppointment(patient.id, shiftArgentinaDateTime(now, -60), 'Ya realizada')
-  const nearestAppointment = await createAppointment(patient.id, futureMorning, 'Próxima')
-  const laterAppointment = await createAppointment(patient.id, shiftArgentinaDateTime(futureMorning, 60), 'Posterior')
-  const otherPatientAppointment = await createAppointment(otherPatient.id, shiftArgentinaDateTime(futureMorning, -30))
+  const nearestAppointment = await createAppointment(patient.id, futureMorning, 'Nota de la próxima cita')
+  const laterAppointment = await createAppointment(patient.id, shiftArgentinaDateTime(futureMorning, 60))
+  const otherPatientAppointment = await createAppointment(otherPatient.id, shiftArgentinaDateTime(futureMorning, -30), 'Nota privada de otra paciente')
 
   const patientClient = createClient()
   const patientCsrf = await patientClient('/api/auth/csrf')
@@ -683,8 +684,39 @@ test('patients can only see their nearest future appointment and it follows appo
   const initialUpcoming = await patientClient('/api/patient/appointments/upcoming')
   assert.equal(initialUpcoming.status, 200)
   assert.equal(initialUpcoming.body.appointment.id, nearestAppointment.id)
+  assert.equal(initialUpcoming.body.appointment.observations, 'Nota de la próxima cita')
   assert.notEqual(initialUpcoming.body.appointment.id, pastAppointment.id)
   assert.notEqual(initialUpcoming.body.appointment.id, otherPatientAppointment.id)
+
+  const otherPatientClient = createClient()
+  const otherPatientCsrf = await otherPatientClient('/api/auth/csrf')
+  const otherPatientLogin = await otherPatientClient('/api/auth/login', {
+    method: 'POST',
+    csrfToken: otherPatientCsrf.body.csrfToken,
+    body: { dni: '00222222', password: 'a-secure-patient-password', role: 'patient' },
+  })
+  assert.equal(otherPatientLogin.status, 200)
+  const otherPatientUpcoming = await otherPatientClient('/api/patient/appointments/upcoming')
+  assert.equal(otherPatientUpcoming.body.appointment.id, otherPatientAppointment.id)
+  assert.equal(otherPatientUpcoming.body.appointment.observations, 'Nota privada de otra paciente')
+  assert.notEqual(otherPatientUpcoming.body.appointment.observations, initialUpcoming.body.appointment.observations)
+
+  const updatedNearestNote = await therapistClient(`/api/therapist/appointments/${nearestAppointment.id}`, {
+    method: 'PUT',
+    csrfToken: login.body.csrfToken,
+    body: {
+      patientId: patient.id,
+      date: nearestAppointment.date,
+      startTime: nearestAppointment.startTime,
+      endTime: nearestAppointment.endTime,
+      color: nearestAppointment.color,
+      observations: 'Nota actualizada de la próxima cita',
+    },
+  })
+  assert.equal(updatedNearestNote.status, 200)
+  const afterNoteEdit = await patientClient('/api/patient/appointments/upcoming')
+  assert.equal(afterNoteEdit.body.appointment.id, nearestAppointment.id)
+  assert.equal(afterNoteEdit.body.appointment.observations, 'Nota actualizada de la próxima cita')
 
   const movedNearest = shiftArgentinaDateTime(futureMorning, 120)
   const updateNearest = await therapistClient(`/api/therapist/appointments/${nearestAppointment.id}`, {
@@ -696,17 +728,21 @@ test('patients can only see their nearest future appointment and it follows appo
       startTime: movedNearest.time,
       endTime: shiftArgentinaDateTime(movedNearest, 20).time,
       color: '#dbeafe',
-      observations: '',
+      observations: 'Nota actualizada de la próxima cita',
     },
   })
   assert.equal(updateNearest.status, 200)
-  assert.equal((await patientClient('/api/patient/appointments/upcoming')).body.appointment.id, laterAppointment.id)
+  const upcomingWithoutNote = await patientClient('/api/patient/appointments/upcoming')
+  assert.equal(upcomingWithoutNote.body.appointment.id, laterAppointment.id)
+  assert.equal(upcomingWithoutNote.body.appointment.observations, '')
 
   assert.equal((await therapistClient(`/api/therapist/appointments/${laterAppointment.id}`, {
     method: 'DELETE',
     csrfToken: login.body.csrfToken,
   })).status, 204)
-  assert.equal((await patientClient('/api/patient/appointments/upcoming')).body.appointment.id, nearestAppointment.id)
+  const afterDeletingLater = await patientClient('/api/patient/appointments/upcoming')
+  assert.equal(afterDeletingLater.body.appointment.id, nearestAppointment.id)
+  assert.equal(afterDeletingLater.body.appointment.observations, 'Nota actualizada de la próxima cita')
 
   assert.equal((await therapistClient(`/api/therapist/appointments/${nearestAppointment.id}`, {
     method: 'DELETE',
@@ -716,15 +752,9 @@ test('patients can only see their nearest future appointment and it follows appo
   assert.equal(noUpcoming.status, 200)
   assert.equal(noUpcoming.body.appointment, null)
 
-  const otherPatientClient = createClient()
-  const otherPatientCsrf = await otherPatientClient('/api/auth/csrf')
-  const otherPatientLogin = await otherPatientClient('/api/auth/login', {
-    method: 'POST',
-    csrfToken: otherPatientCsrf.body.csrfToken,
-    body: { dni: '00222222', password: 'a-secure-patient-password', role: 'patient' },
-  })
-  assert.equal(otherPatientLogin.status, 200)
-  assert.equal((await otherPatientClient('/api/patient/appointments/upcoming')).body.appointment.id, otherPatientAppointment.id)
+  const otherPatientAfterRemoval = await otherPatientClient('/api/patient/appointments/upcoming')
+  assert.equal(otherPatientAfterRemoval.body.appointment.id, otherPatientAppointment.id)
+  assert.equal(otherPatientAfterRemoval.body.appointment.observations, 'Nota privada de otra paciente')
 })
 
 test('requires a strong production session secret and enforces a single therapist account', () => {

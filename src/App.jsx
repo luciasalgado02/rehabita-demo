@@ -1225,6 +1225,12 @@ function PatientWorkspace({ user, onLogout }) {
               <h2 id="upcoming-appointment-title">{formatPatientAppointmentDate(upcomingAppointment.date)}</h2>
               <p className="patient-appointment-time"><Clock3 aria-hidden="true" /> {upcomingAppointment.startTime}–{upcomingAppointment.endTime}</p>
               <p className="patient-appointment-location"><MapPin aria-hidden="true" /> <span>Dolores, Buenos Aires<br />Calle Mar del Plata 47</span></p>
+              {upcomingAppointment.observations?.trim() && (
+                <section className="patient-appointment-message" aria-labelledby="patient-appointment-message-title">
+                  <h3 id="patient-appointment-message-title">Un mensaje para vos</h3>
+                  <p>{upcomingAppointment.observations}</p>
+                </section>
+              )}
             </div>
           </section>
         )}

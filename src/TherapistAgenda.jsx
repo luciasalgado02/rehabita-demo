@@ -522,7 +522,8 @@ function AppointmentDialog({
                 ))}
               </span>
             </label>
-            <label>Observaciones (opcional)
+            <label>Notas para el paciente (opcional)
+              <small className="agenda-field-help">Este mensaje será visible para el paciente en su perfil.</small>
               <textarea rows="3" maxLength="2000" value={draft.observations} onChange={(event) => setDraft((current) => ({ ...current, observations: event.target.value }))} />
             </label>
             {error && <p className="form-message error-message" role="alert">{error}</p>}
