@@ -38,6 +38,7 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
       patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
       therapist_id TEXT NOT NULL REFERENCES users(id),
       title TEXT NOT NULL DEFAULT 'Planificación',
+      version_number INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -97,6 +98,11 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     CREATE INDEX IF NOT EXISTS appointments_therapist_date_idx ON appointments(therapist_id, appointment_date, start_time);
     CREATE INDEX IF NOT EXISTS appointments_patient_idx ON appointments(patient_id);
   `)
+  const planColumns = new Set(db.prepare('PRAGMA table_info(plans)').all().map(({ name }) => name))
+  if (!planColumns.has('version_number')) {
+    db.exec('ALTER TABLE plans ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1')
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS plans_patient_version_idx ON plans(patient_id, version_number)')
   const planExerciseColumns = new Set(db.prepare('PRAGMA table_info(plan_exercises)').all().map(({ name }) => name))
   for (const [name, type] of [
     ['repetitions', 'INTEGER'],

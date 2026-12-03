@@ -162,6 +162,18 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
   assert.equal(patientDetails.body.patient.birthDate, '2000-01-01')
   assert.equal(typeof patientDetails.body.patient.age, 'number')
 
+  const noPlanHistory = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/plans`)
+  assert.equal(noPlanHistory.status, 200)
+  assert.equal(noPlanHistory.body.currentVersion, null)
+  assert.deepEqual(noPlanHistory.body.versions, [])
+  const firstVersion = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/plans`, {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { baseVersion: null, exercises: [] },
+  })
+  assert.equal(firstVersion.status, 201)
+  assert.equal(firstVersion.body.plan.version, 1)
+
   const emptyPlan = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
@@ -205,9 +217,11 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
     db.prepare(`
       SELECT plan_exercises.exercise_id AS id
       FROM plan_exercises JOIN plans ON plans.id = plan_exercises.plan_id
-      WHERE plans.patient_id = ?
+      WHERE plans.patient_id = ? AND plans.version_number = (
+        SELECT MAX(version_number) FROM plans WHERE patient_id = ?
+      )
       ORDER BY id
-    `).all(patientProfileId).map(({ id }) => id),
+    `).all(patientProfileId, patientProfileId).map(({ id }) => id),
     [...exerciseIds].sort()
   )
 
@@ -362,8 +376,61 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
     exerciseId: 'hombro-elevacion-hacia-adelante',
     ...firstPatientConfiguration,
   }])
+  const savedVersions = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`)
+  assert.equal(savedVersions.status, 200)
+  const previousPlan = savedVersions.body.versions[0]
+  assert.equal(savedVersions.body.currentVersion, previousPlan.version)
+  const nextPlanConfiguration = {
+    repetitions: 8,
+    series: 4,
+    speed: 'media',
+    restSeconds: 60,
+  }
+  const newPlan = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`, {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: {
+      baseVersion: savedVersions.body.currentVersion,
+      exercises: [
+        { exerciseId: 'hombro-elevacion-hacia-adelante', configuration: nextPlanConfiguration },
+        { exerciseId: 'antebrazo-supinacion', configuration: secondPatientConfiguration },
+      ],
+    },
+  })
+  assert.equal(newPlan.status, 201)
+  assert.equal(newPlan.body.plan.version, previousPlan.version + 1)
+  assert.notEqual(newPlan.body.plan.id, previousPlan.id)
+  const versionsAfterSave = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`)
+  assert.equal(versionsAfterSave.body.versions.length, savedVersions.body.versions.length + 1)
+  assert.deepEqual(versionsAfterSave.body.versions[1], previousPlan)
+  assert.equal(versionsAfterSave.body.currentVersion, newPlan.body.plan.version)
+
+  const stalePlan = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`, {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { baseVersion: previousPlan.version, exercises: previousPlan.exercises },
+  })
+  assert.equal(stalePlan.status, 409)
+  assert.equal((await therapistClient(`/api/therapist/patients/${randomUUID()}/plans`)).status, 404)
+
+  const activePatientPlan = await patientClient('/api/patient/exercises')
+  assert.deepEqual(activePatientPlan.body.exerciseIds, ['antebrazo-supinacion', 'hombro-elevacion-hacia-adelante'])
+  assert.deepEqual(activePatientPlan.body.configurations, [
+    { exerciseId: 'antebrazo-supinacion', ...secondPatientConfiguration },
+    { exerciseId: 'hombro-elevacion-hacia-adelante', ...nextPlanConfiguration },
+  ])
+  const newPlanSession = await patientClient('/api/patient/exercise-sessions', {
+    method: 'POST',
+    csrfToken: patientLogin.body.csrfToken,
+    body: { exerciseId: 'hombro-elevacion-hacia-adelante' },
+  })
+  assert.equal(newPlanSession.status, 201, JSON.stringify(newPlanSession.body))
+  const sessionPlan = db.prepare('SELECT plan_id FROM session_records WHERE id = ?').get(newPlanSession.body.session.id)
+  assert.equal(sessionPlan.plan_id, newPlan.body.plan.id)
+  db.prepare('DELETE FROM session_records WHERE id = ?').run(newPlanSession.body.session.id)
+
   const unassignedExercise = await patientClient('/api/patient/exercises/antebrazo-supinacion')
-  assert.equal(unassignedExercise.status, 403)
+  assert.equal(unassignedExercise.status, 200)
   const deniedConfiguration = await patientClient(
     `/api/therapist/patients/${patientProfileId}/exercises/hombro-elevacion-hacia-adelante/configuration`,
     {

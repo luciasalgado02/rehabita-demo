@@ -326,6 +326,30 @@
 .therapist-section .workspace-card h2 { margin-bottom: 14px; }
 .therapist-progress-detail > .guest-back { margin-bottom: 18px; }
 .therapist-progress-detail > h2 { margin: 0 0 18px; color: var(--ink); font-size: calc(22px * var(--text-scale, 1)); }
+.planning-start-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 20px; }
+.planning-start-card { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; margin-top: 0; }
+.planning-start-card > svg { width: 25px; height: 25px; margin-bottom: 14px; color: var(--mint-dark); }
+.planning-start-card h2 { margin: 0 0 8px; }
+.planning-start-card p { flex: 1; margin: 0 0 18px; color: var(--muted); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.5; }
+.planning-start-card .primary-button { margin: auto 0 0; }
+.planning-history-link { margin-top: 20px; }
+.planning-history-note { color: var(--muted); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.5; }
+.planning-history-list { display: grid; gap: 14px; }
+.planning-version-card { min-width: 0; }
+.planning-version-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.planning-version-heading h2 { margin: 0; }
+.planning-version-card > p { margin: 8px 0 0; color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); }
+.planning-version-card ul { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+.planning-version-card li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: calc(13px * var(--text-scale, 1)); line-height: 1.45; }
+.planning-version-card li strong { color: var(--ink); }
+.planning-version-card li span { color: var(--muted); overflow-wrap: anywhere; }
+.planning-draft-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 16px 0 20px; }
+.planning-draft-actions > span { color: var(--muted); font-size: calc(14px * var(--text-scale, 1)); line-height: 1.5; }
+.planning-draft-actions > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.planning-draft-actions .delete-cancel-button, .planning-draft-actions .primary-button { min-height: 44px; margin: 0; padding: 10px 15px; border-radius: 9px; font: inherit; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; cursor: pointer; }
+.planning-draft-actions .delete-cancel-button { border: 1px solid var(--line); color: var(--ink); background: white; }
+.planning-draft-actions .delete-cancel-button:hover, .planning-draft-actions .delete-cancel-button:focus-visible { border-color: var(--mint); background: var(--mint-pale); }
+.planning-draft-actions button:disabled, .planning-start-card button:disabled { cursor: not-allowed; opacity: .58; }
 .exercise-progress-list { display: grid; gap: 14px; }
 .exercise-progress-card { min-width: 0; padding: 17px 18px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.62); }
 .exercise-progress-card h3 { margin: 0 0 10px; color: var(--ink); font-size: calc(17px * var(--text-scale, 1)); line-height: 1.4; }
@@ -433,6 +457,8 @@
 .dark-mode .patient-selector select { color: var(--ink); background: #29403f; }
 .dark-mode .patient-created-message { border-color: #477a70; background: #203d38; }
 .dark-mode .patient-search input, .dark-mode .planning-patient-option { color: var(--ink); background: #29403f; }
+.dark-mode .planning-draft-actions .delete-cancel-button { color: var(--ink); border-color: var(--line); background: #29403f; }
+.dark-mode .planning-draft-actions .delete-cancel-button:hover, .dark-mode .planning-draft-actions .delete-cancel-button:focus-visible { background: #31524c; }
 .dark-mode .planning-patient-option.selected { background: #31524c; border-color: #83bdb4; }
 .dark-mode .planning-patient-option:hover, .dark-mode .planning-patient-option:focus-visible { background: #344f4d; }
 .patient-exercise-view .exercise-detail-view { min-height: 100vh; }
@@ -456,6 +482,9 @@
 .dark-mode .patient-appointment-icon { color: #a8e6db; background: #36534f; }
 @media (max-width: 760px) {
   .patient-appointment-cards.has-message { grid-template-columns: minmax(0, 1fr); }
+  .planning-start-options { grid-template-columns: minmax(0, 1fr); }
+  .planning-draft-actions { align-items: stretch; flex-direction: column; }
+  .planning-draft-actions > div { justify-content: flex-start; }
 }
 @media (max-width: 600px) {
   .home-shell .reference-home { min-height: 100vh; padding-bottom: 32px; }
@@ -484,6 +513,8 @@
   .patient-details { grid-template-columns: minmax(0, 1fr); }
   .planning-patient-heading { align-items: flex-start; flex-direction: column; gap: 5px; }
   .patient-created-message { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .planning-draft-actions > div { flex-direction: column-reverse; }
+  .planning-draft-actions > div button { width: 100%; }
   .delete-confirmation { padding: 24px 20px; }
   .delete-confirmation-actions { flex-direction: column-reverse; }
   .delete-confirmation-actions button { width: 100%; }

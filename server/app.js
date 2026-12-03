@@ -210,16 +210,54 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     `, [patientId, therapistId])
   }
 
-  async function getOrCreatePatientPlan(tx, patientId, therapistId) {
-    const plan = await tx.get(`
-      SELECT id FROM plans
+  async function getCurrentPatientPlan(query, patientId, therapistId) {
+    return query.get(`
+      SELECT id, version_number AS version, created_at AS createdAt
+      FROM plans
       WHERE patient_id = ? AND therapist_id = ?
-      ORDER BY created_at, id LIMIT 1
+      ORDER BY version_number DESC, created_at DESC, id DESC
+      LIMIT 1
     `, [patientId, therapistId])
-    if (plan) return plan.id
+  }
+
+  async function getPlanExerciseRows(query, planId) {
+    return query.all(`
+      SELECT exercise_id AS exerciseId, repetitions, series, speed,
+        rest_seconds AS restSeconds
+      FROM plan_exercises
+      WHERE plan_id = ?
+      ORDER BY exercise_id
+    `, [planId])
+  }
+
+  async function createPlanVersion(tx, patientId, therapistId, exercises) {
+    const currentPlan = await getCurrentPatientPlan(tx, patientId, therapistId)
+    const version = (currentPlan?.version || 0) + 1
     const planId = randomUUID()
-    await tx.run('INSERT INTO plans (id, patient_id, therapist_id) VALUES (?, ?, ?)', [planId, patientId, therapistId])
-    return planId
+    await tx.run(
+      'INSERT INTO plans (id, patient_id, therapist_id, version_number) VALUES (?, ?, ?, ?)',
+      [planId, patientId, therapistId, version]
+    )
+    for (const exercise of exercises) {
+      const configuration = exercise.configuration
+      await tx.run(`
+        INSERT INTO plan_exercises
+          (plan_id, exercise_id, repetitions, series, speed, rest_seconds)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `, [
+        planId,
+        exercise.exerciseId,
+        configuration?.repetitions ?? null,
+        configuration?.series ?? null,
+        configuration?.speed ?? null,
+        configuration?.restSeconds ?? null,
+      ])
+    }
+    const plan = await tx.get(
+      'SELECT id, version_number AS version, created_at AS createdAt FROM plans WHERE id = ?',
+      [planId]
+    )
+    return { ...plan, exercises }
   }
 
   async function getPlanExerciseIds(patientId) {
@@ -228,7 +266,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       FROM plan_exercises
       WHERE plan_exercises.plan_id = (
         SELECT id FROM plans WHERE patient_id = ?
-        ORDER BY created_at, id LIMIT 1
+        ORDER BY version_number DESC, created_at DESC, id DESC LIMIT 1
       )
       ORDER BY plan_exercises.exercise_id
     `, [patientId])
@@ -244,7 +282,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         plan_exercises.rest_seconds AS restSeconds
       FROM plan_exercises
       JOIN plans ON plans.id = plan_exercises.plan_id
-      WHERE plans.patient_id = ? AND plans.therapist_id = COALESCE(?, plans.therapist_id)
+      WHERE plans.id = (
+          SELECT id FROM plans
+          WHERE patient_id = ? AND therapist_id = COALESCE(?, therapist_id)
+          ORDER BY version_number DESC, created_at DESC, id DESC
+          LIMIT 1
+        )
         AND plan_exercises.repetitions IS NOT NULL
       ORDER BY plan_exercises.exercise_id
     `, [patientId, therapistId ?? null])
@@ -359,8 +402,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         patients.birth_date AS birthDate, patients.created_at AS createdAt,
         EXISTS (
           SELECT 1 FROM plan_exercises
-          JOIN plans ON plans.id = plan_exercises.plan_id
-          WHERE plans.patient_id = patients.id AND plans.therapist_id = patients.therapist_id
+          WHERE plan_exercises.plan_id = (
+            SELECT id FROM plans
+            WHERE patient_id = patients.id AND therapist_id = patients.therapist_id
+            ORDER BY version_number DESC, created_at DESC, id DESC
+            LIMIT 1
+          )
         ) AS hasPlan
       FROM patients
       WHERE patients.therapist_id = ?
@@ -600,12 +647,92 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     })
   })
 
-  app.put('/api/therapist/patients/:patientId/exercises', requireCsrf, requireRole('therapist'), async (req, res) => {
+  app.get('/api/therapist/patients/:patientId/plans', requireRole('therapist'), async (req, res) => {
     const patient = await getTherapistPatient(req.params.patientId, req.user.id)
     if (!patient) {
       res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
       return
     }
+
+    const rows = await db.all(`
+      SELECT plans.id, plans.version_number AS version, plans.created_at AS createdAt,
+        plan_exercises.exercise_id AS exerciseId,
+        plan_exercises.repetitions, plan_exercises.series, plan_exercises.speed,
+        plan_exercises.rest_seconds AS restSeconds
+      FROM plans
+      LEFT JOIN plan_exercises ON plan_exercises.plan_id = plans.id
+      WHERE plans.patient_id = ? AND plans.therapist_id = ?
+      ORDER BY plans.version_number DESC, plans.created_at DESC, plans.id DESC,
+        plan_exercises.exercise_id
+    `, [patient.id, req.user.id])
+    const versions = new Map()
+    for (const row of rows) {
+      if (!versions.has(row.id)) {
+        versions.set(row.id, {
+          id: row.id,
+          version: row.version,
+          createdAt: row.createdAt,
+          exercises: [],
+        })
+      }
+      if (row.exerciseId) {
+        versions.get(row.id).exercises.push({
+          exerciseId: row.exerciseId,
+          configuration: row.repetitions === null ? null : {
+            repetitions: row.repetitions,
+            series: row.series,
+            speed: row.speed,
+            restSeconds: row.restSeconds,
+          },
+        })
+      }
+    }
+    const result = [...versions.values()]
+    res.json({
+      currentVersion: result[0]?.version ?? null,
+      versions: result,
+    })
+  })
+
+  app.post('/api/therapist/patients/:patientId/plans', requireCsrf, requireRole('therapist'), async (req, res) => {
+    const { baseVersion, exercises } = req.body ?? {}
+    if ((baseVersion !== null && (!Number.isInteger(baseVersion) || baseVersion < 1)) ||
+      !Array.isArray(exercises) ||
+      exercises.some((exercise) =>
+        !exercise || typeof exercise.exerciseId !== 'string' || !exercisesById.has(exercise.exerciseId) ||
+        exercise.configuration !== null && exercise.configuration !== undefined &&
+          !isValidExerciseConfiguration(exercise.configuration)
+      ) ||
+      new Set(exercises.map(({ exerciseId }) => exerciseId)).size !== exercises.length) {
+      res.status(400).json({ error: 'Revisá los ejercicios y sus configuraciones.' })
+      return
+    }
+
+    const result = await db.withTransaction(async (tx) => {
+      await tx.lockTherapist(req.user.id)
+      const patient = await tx.get(
+        'SELECT id FROM patients WHERE id = ? AND therapist_id = ?',
+        [req.params.patientId, req.user.id]
+      )
+      if (!patient) return { error: 'patient-not-found' }
+      const currentPlan = await getCurrentPatientPlan(tx, patient.id, req.user.id)
+      if ((currentPlan?.version ?? null) !== baseVersion) return { error: 'stale-version' }
+      const plan = await createPlanVersion(tx, patient.id, req.user.id, exercises)
+      return { plan }
+    })
+
+    if (result.error === 'patient-not-found') {
+      res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
+      return
+    }
+    if (result.error === 'stale-version') {
+      res.status(409).json({ error: 'La planificación vigente cambió. Recargá el paciente antes de guardar.' })
+      return
+    }
+    res.status(201).json({ plan: result.plan })
+  })
+
+  app.put('/api/therapist/patients/:patientId/exercises', requireCsrf, requireRole('therapist'), async (req, res) => {
     const { exerciseIds } = req.body ?? {}
     if (!Array.isArray(exerciseIds) || exerciseIds.some((id) => typeof id !== 'string' || !exercisesById.has(id)) ||
       new Set(exerciseIds).size !== exerciseIds.length) {
@@ -613,65 +740,69 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       return
     }
 
-    await db.withTransaction(async (tx) => {
-      const planId = await getOrCreatePatientPlan(tx, patient.id, req.user.id)
-      if (exerciseIds.length) {
-        const placeholders = exerciseIds.map(() => '?').join(', ')
-        await tx.run(
-          `DELETE FROM plan_exercises WHERE plan_id = ? AND exercise_id NOT IN (${placeholders})`,
-          [planId, ...exerciseIds]
-        )
-      } else {
-        await tx.run('DELETE FROM plan_exercises WHERE plan_id = ?', [planId])
-      }
-      for (const exerciseId of exerciseIds) {
-        await tx.run(
-          'INSERT INTO plan_exercises (plan_id, exercise_id) VALUES (?, ?) ON CONFLICT (plan_id, exercise_id) DO NOTHING',
-          [planId, exerciseId]
-        )
-      }
-      await tx.run("UPDATE plans SET updated_at = datetime('now') WHERE id = ?", [planId])
+    const result = await db.withTransaction(async (tx) => {
+      await tx.lockTherapist(req.user.id)
+      const patient = await tx.get(
+        'SELECT id FROM patients WHERE id = ? AND therapist_id = ?',
+        [req.params.patientId, req.user.id]
+      )
+      if (!patient) return null
+      const currentPlan = await getCurrentPatientPlan(tx, patient.id, req.user.id)
+      const currentExercises = currentPlan ? await getPlanExerciseRows(tx, currentPlan.id) : []
+      const currentConfigurations = new Map(currentExercises.map(({ exerciseId, ...configuration }) => [
+        exerciseId,
+        configuration.repetitions === null ? null : configuration,
+      ]))
+      await createPlanVersion(tx, patient.id, req.user.id, exerciseIds.map((exerciseId) => ({
+        exerciseId,
+        configuration: currentConfigurations.get(exerciseId) ?? null,
+      })))
+      return true
     })
+    if (!result) {
+      res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
+      return
+    }
     res.json({ exerciseIds })
   })
 
   app.put('/api/therapist/patients/:patientId/exercises/:exerciseId/configuration', requireCsrf, requireRole('therapist'), async (req, res) => {
-    const patient = await getTherapistPatient(req.params.patientId, req.user.id)
-    if (!patient) {
-      res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
-      return
-    }
     if (!exercisesById.has(req.params.exerciseId) || !isValidExerciseConfiguration(req.body)) {
       res.status(400).json({ error: 'Revisá los parámetros del ejercicio.' })
       return
     }
 
-    const updated = await db.withTransaction(async (tx) => {
-      const plan = await tx.get(
-        'SELECT id FROM plans WHERE patient_id = ? AND therapist_id = ? ORDER BY created_at, id LIMIT 1',
-        [patient.id, req.user.id]
+    const result = await db.withTransaction(async (tx) => {
+      await tx.lockTherapist(req.user.id)
+      const patient = await tx.get(
+        'SELECT id FROM patients WHERE id = ? AND therapist_id = ?',
+        [req.params.patientId, req.user.id]
       )
-      if (!plan) return false
-      const result = await tx.run(`
-        UPDATE plan_exercises
-        SET repetitions = ?, series = ?, speed = ?, rest_seconds = ?
-        WHERE plan_id = ? AND exercise_id = ?
-      `, [
-        req.body.repetitions,
-        req.body.series,
-        req.body.speed,
-        req.body.restSeconds,
-        plan.id,
-        req.params.exerciseId,
-      ])
-      if (result.changes) await tx.run("UPDATE plans SET updated_at = datetime('now') WHERE id = ?", [plan.id])
-      return result.changes > 0
+      if (!patient) return { error: 'patient-not-found' }
+      const currentPlan = await getCurrentPatientPlan(tx, patient.id, req.user.id)
+      if (!currentPlan) return { error: 'not-assigned' }
+      const currentExercises = await getPlanExerciseRows(tx, currentPlan.id)
+      if (!currentExercises.some(({ exerciseId }) => exerciseId === req.params.exerciseId)) {
+        return { error: 'not-assigned' }
+      }
+      const exercises = currentExercises.map(({ exerciseId, ...configuration }) => ({
+        exerciseId,
+        configuration: exerciseId === req.params.exerciseId
+          ? req.body
+          : configuration.repetitions === null ? null : configuration,
+      }))
+      await createPlanVersion(tx, patient.id, req.user.id, exercises)
+      return { configuration: { exerciseId: req.params.exerciseId, ...req.body } }
     })
-    if (!updated) {
+    if (result.error === 'patient-not-found') {
+      res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
+      return
+    }
+    if (result.error === 'not-assigned') {
       res.status(409).json({ error: 'Primero asigná este ejercicio al paciente.' })
       return
     }
-    res.json({ configuration: { exerciseId: req.params.exerciseId, ...req.body } })
+    res.json({ configuration: result.configuration })
   })
 
   app.get('/api/therapist/patients/:patientId/progress', requireRole('therapist'), async (req, res) => {
@@ -830,6 +961,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
           SELECT 1 FROM plan_exercises
           JOIN plans ON plans.id = plan_exercises.plan_id
           WHERE plans.patient_id = session_records.patient_id
+            AND plans.id = (
+              SELECT id FROM plans
+              WHERE patient_id = session_records.patient_id
+              ORDER BY version_number DESC, created_at DESC, id DESC
+              LIMIT 1
+            )
             AND plan_exercises.exercise_id = session_records.exercise_id
         )
       ORDER BY session_records.exercise_id
@@ -856,9 +993,13 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       JOIN plans ON plans.id = plan_exercises.plan_id
       WHERE plans.patient_id = ? AND plan_exercises.exercise_id = ?
         AND plan_exercises.repetitions IS NOT NULL
-      ORDER BY plans.created_at, plans.id
-      LIMIT 1
-    `, [patient.id, exerciseId])
+        AND plans.id = (
+          SELECT id FROM plans
+          WHERE patient_id = ?
+          ORDER BY version_number DESC, created_at DESC, id DESC
+          LIMIT 1
+        )
+    `, [patient.id, exerciseId, patient.id])
     if (!assignment) {
       res.status(409).json({ error: 'Este ejercicio no tiene una configuración guardada para tu plan.' })
       return

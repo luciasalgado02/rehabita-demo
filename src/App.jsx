@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, LogOut, MapPin, MessageSquare, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, History, LogOut, MapPin, MessageSquare, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
 import ExerciseCategories from './ExerciseCategories'
@@ -373,6 +373,10 @@ function TherapistWorkspace({ onLogout }) {
   const [exerciseConfigurations, setExerciseConfigurations] = useState({})
   const [configuringExercise, setConfiguringExercise] = useState(null)
   const [planLoadedFor, setPlanLoadedFor] = useState(null)
+  const [planVersions, setPlanVersions] = useState([])
+  const [planBaseVersion, setPlanBaseVersion] = useState(null)
+  const [planFlow, setPlanFlow] = useState('choose')
+  const [planSaveMessage, setPlanSaveMessage] = useState('')
   const [openCategory, setOpenCategory] = useState(null)
 
   const selectPlanPatientId = (patientId) => {
@@ -413,14 +417,14 @@ function TherapistWorkspace({ onLogout }) {
   useEffect(() => {
     if (activeSection !== 'planning' || !planPatientId) return undefined
     let active = true
-    apiRequest(`/api/therapist/patients/${encodeURIComponent(planPatientId)}/exercises`)
-      .then(({ exerciseIds: result, configurations }) => {
+    apiRequest(`/api/therapist/patients/${encodeURIComponent(planPatientId)}/plans`)
+      .then((result) => {
         if (active) {
-          setExerciseIds(result)
-          setExerciseConfigurations(Object.fromEntries(
-            (configurations || []).map((configuration) => [configuration.exerciseId, configuration])
-          ))
+          setPlanVersions(result.versions)
+          setPlanBaseVersion(result.currentVersion)
+          setPlanFlow('choose')
           setPlanLoadedFor(planPatientId)
+          setError('')
         }
       })
       .catch((requestError) => {
@@ -429,8 +433,6 @@ function TherapistWorkspace({ onLogout }) {
           setPlanLoadedFor(planPatientId)
           if (requestError.status === 404) {
             selectPlanPatientId('')
-            setExerciseIds([])
-            setExerciseConfigurations({})
           }
         }
       })
@@ -473,6 +475,10 @@ function TherapistWorkspace({ onLogout }) {
     setActiveSection('planning')
     setExerciseIds([])
     setExerciseConfigurations({})
+    setPlanVersions([])
+    setPlanBaseVersion(null)
+    setPlanFlow('choose')
+    setPlanSaveMessage('')
     setConfiguringExercise(null)
     setPlanLoadedFor(null)
     setError('')
@@ -502,56 +508,86 @@ function TherapistWorkspace({ onLogout }) {
 
   const toggleExercise = async (exercise) => {
     if (isSaving || !planPatientId) return
-    const patientId = planPatientId
     const previousIds = exerciseIds
     const nextIds = previousIds.includes(exercise.id)
       ? previousIds.filter((id) => id !== exercise.id)
       : [...previousIds, exercise.id]
     setExerciseIds(nextIds)
+    setPlanSaveMessage('')
     setError('')
-    setIsSaving(true)
-    try {
-      const result = await apiRequest(
-        `/api/therapist/patients/${encodeURIComponent(patientId)}/exercises`,
-        { method: 'PUT', body: { exerciseIds: nextIds } }
-      )
-      setPatients((current) => current.map((patient) =>
-        patient.id === patientId ? { ...patient, hasPlan: result.exerciseIds.length > 0 } : patient
-      ))
-      if (planPatientIdRef.current === patientId) {
-        setExerciseIds(result.exerciseIds)
-        if (previousIds.includes(exercise.id)) {
-          setExerciseConfigurations((current) => {
-            const next = { ...current }
-            delete next[exercise.id]
-            return next
-          })
-        }
-      }
-    } catch (requestError) {
-      if (planPatientIdRef.current === patientId) {
-        setExerciseIds(previousIds)
-        setError(requestError.message)
-      }
-    } finally {
-      setIsSaving(false)
+    if (previousIds.includes(exercise.id)) {
+      setExerciseConfigurations((current) => {
+        const next = { ...current }
+        delete next[exercise.id]
+        return next
+      })
     }
   }
 
   const saveExerciseConfiguration = async (configuration) => {
     if (!configuringExercise || !exerciseIds.includes(configuringExercise.id)) return
-    const patientId = planPatientId
     const exercise = configuringExercise
+    setExerciseConfigurations((current) => ({ ...current, [exercise.id]: configuration }))
+    setPlanSaveMessage('')
+    setConfiguringExercise(null)
+  }
+
+  const startPlanDraft = (restorePrevious) => {
+    const previousPlan = planVersions[0]
+    if (restorePrevious && !previousPlan?.exercises.length) return
+    setExerciseIds(restorePrevious ? previousPlan.exercises.map(({ exerciseId }) => exerciseId) : [])
+    setExerciseConfigurations(restorePrevious
+      ? Object.fromEntries(previousPlan.exercises
+        .filter(({ configuration }) => configuration)
+        .map(({ exerciseId, configuration }) => [exerciseId, configuration]))
+      : {})
+    setConfiguringExercise(null)
+    setOpenCategory(null)
+    setPlanFlow('editor')
+    setPlanSaveMessage('')
+    setError('')
+  }
+
+  const discardPlanDraft = () => {
+    setExerciseIds([])
+    setExerciseConfigurations({})
+    setConfiguringExercise(null)
+    setOpenCategory(null)
+    setPlanFlow('choose')
+    setPlanSaveMessage('')
+    setError('')
+  }
+
+  const saveNewPlan = async () => {
+    if (!planPatientId || isSaving) return
     setIsSaving(true)
+    setError('')
+    setPlanSaveMessage('')
     try {
-      const { configuration: savedConfiguration } = await apiRequest(
-        `/api/therapist/patients/${encodeURIComponent(patientId)}/exercises/${encodeURIComponent(exercise.id)}/configuration`,
-        { method: 'PUT', body: configuration }
+      const { plan } = await apiRequest(
+        `/api/therapist/patients/${encodeURIComponent(planPatientId)}/plans`,
+        {
+          method: 'POST',
+          body: {
+            baseVersion: planBaseVersion,
+            exercises: exerciseIds.map((exerciseId) => ({
+              exerciseId,
+              configuration: exerciseConfigurations[exerciseId] || null,
+            })),
+          },
+        }
       )
-      if (planPatientIdRef.current === patientId) {
-        setExerciseConfigurations((current) => ({ ...current, [exercise.id]: savedConfiguration }))
-        setConfiguringExercise(null)
-      }
+      setPlanVersions((current) => [plan, ...current])
+      setPlanBaseVersion(plan.version)
+      setPatients((current) => current.map((patient) =>
+        patient.id === planPatientId ? { ...patient, hasPlan: plan.exercises.length > 0 } : patient
+      ))
+      setExerciseIds([])
+      setExerciseConfigurations({})
+      setPlanFlow('choose')
+      setPlanSaveMessage(`Se guardó la planificación versión ${plan.version}.`)
+    } catch (requestError) {
+      setError(requestError.message)
     } finally {
       setIsSaving(false)
     }
@@ -717,49 +753,135 @@ function TherapistWorkspace({ onLogout }) {
             {activeSection === 'planning' && (
               <>
                 {planPatientId ? (
-                  <>
+                  !selectedPatientRecord ? (
+                    <p role="status">El paciente ya no está disponible. Volvé a la lista para elegir otro.</p>
+                  ) : isPlanLoading ? (
+                    <p role="status">Cargando planificaciones…</p>
+                  ) : planFlow === 'choose' ? (
                     <div className="planning-detail-screen">
                       <button
                         type="button"
                         className="guest-back planning-back"
                         onClick={() => {
                           selectPlanPatientId('')
-                          setExerciseIds([])
-                          setExerciseConfigurations({})
-                          setConfiguringExercise(null)
-                          setPlanLoadedFor(null)
-                          setOpenCategory(null)
+                          setPlanVersions([])
+                          setPlanBaseVersion(null)
+                          setPlanFlow('choose')
+                          setPlanSaveMessage('')
                           setError('')
                         }}
                       >
                         ← Volver a pacientes
                       </button>
-                      {selectedPatientRecord ? (
-                        <>
-                          <p className="eyebrow">PLANIFICACIÓN DEL PACIENTE</p>
-                          <h1>{selectedPatientRecord.firstName} {selectedPatientRecord.lastName}</h1>
-                          <div className="planning-patient-heading">
-                            <span>{isSaving ? 'Guardando…' : 'Los cambios se guardan automáticamente'}</span>
-                          </div>
-                          {error && <p className="form-message error-message" role="alert">{error}</p>}
-                          {isPlanLoading ? <p role="status">Cargando ejercicios asignados…</p> : (
-                            <ExerciseCategories
-                              mode="selection"
-                              openCategory={openCategory}
-                              setOpenCategory={setOpenCategory}
-                              selectedExerciseIds={exerciseIds}
-                              exerciseConfigurations={exerciseConfigurations}
-                              onToggleExercise={toggleExercise}
-                              onConfigureExercise={setConfiguringExercise}
-                              disabled={isSaving}
-                            />
-                          )}
-                        </>
-                      ) : (
-                        <p role="status">El paciente ya no está disponible. Volvé a la lista para elegir otro.</p>
+                      <p className="eyebrow">PLANIFICACIÓN DEL PACIENTE</p>
+                      <h1>{selectedPatientRecord.firstName} {selectedPatientRecord.lastName}</h1>
+                      {planSaveMessage && <p className="form-message success-message" role="status">{planSaveMessage}</p>}
+                      {error && <p className="form-message error-message" role="alert">{error}</p>}
+                      <div className="planning-start-options">
+                        <article className="workspace-card planning-start-card">
+                          <History aria-hidden="true" />
+                          <h2>Recuperar planificación anterior</h2>
+                          <p>
+                            {planVersions[0]?.exercises.length
+                              ? `Usar la versión ${planVersions[0].version} como punto de partida. La planificación vigente no se modificará hasta guardar una nueva versión.`
+                              : 'Todavía no hay una planificación anterior con ejercicios para recuperar.'}
+                          </p>
+                          <button
+                            type="button"
+                            className="primary-button"
+                            onClick={() => startPlanDraft(true)}
+                            disabled={!planVersions[0]?.exercises.length}
+                          >
+                            Recuperar planificación
+                          </button>
+                        </article>
+                        <article className="workspace-card planning-start-card">
+                          <ClipboardList aria-hidden="true" />
+                          <h2>Comenzar desde cero</h2>
+                          <p>Crear una planificación nueva sin cargar ejercicios ni parámetros anteriores.</p>
+                          <button type="button" className="primary-button" onClick={() => startPlanDraft(false)}>
+                            Comenzar desde cero
+                          </button>
+                        </article>
+                      </div>
+                      {planVersions.length > 0 && (
+                        <button
+                          type="button"
+                          className="text-action planning-history-link"
+                          onClick={() => { setPlanFlow('history'); setPlanSaveMessage(''); setError('') }}
+                        >
+                          Consultar historial de planificaciones ({planVersions.length})
+                        </button>
                       )}
                     </div>
-                  </>
+                  ) : planFlow === 'history' ? (
+                    <div className="planning-detail-screen">
+                      <button type="button" className="guest-back planning-back" onClick={() => setPlanFlow('choose')}>
+                        ← Volver a opciones
+                      </button>
+                      <p className="eyebrow">HISTORIAL</p>
+                      <h1>Planificaciones de {selectedPatientRecord.firstName} {selectedPatientRecord.lastName}</h1>
+                      <p className="planning-history-note">Las versiones anteriores se conservan para consulta y no se pueden editar.</p>
+                      <div className="planning-history-list">
+                        {planVersions.map((version, index) => (
+                          <article className="workspace-card planning-version-card" key={version.id}>
+                            <div className="planning-version-heading">
+                              <h2>Versión {version.version}</h2>
+                              {index === 0 && <span className="plan-status has-plan">Vigente</span>}
+                            </div>
+                            <p>{formatPlanCreatedAt(version.createdAt)}</p>
+                            {version.exercises.length > 0 ? (
+                              <ul>
+                                {version.exercises.map(({ exerciseId, configuration }) => {
+                                  const exercise = exerciseCategories.flatMap((category) => category.items)
+                                    .find((item) => item.id === exerciseId)
+                                  if (!exercise) return null
+                                  return (
+                                    <li key={exerciseId}>
+                                      <strong>{exerciseAnimations[exerciseId]?.name || exercise.name}</strong>
+                                      <span>{configuration
+                                        ? `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed} · Descanso ${configuration.restSeconds} s`
+                                        : 'Sin configuración de parámetros'}</span>
+                                    </li>
+                                  )
+                                })}
+                              </ul>
+                            ) : <p>Esta versión no contiene ejercicios asignados.</p>}
+                          </article>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="planning-detail-screen">
+                      <button type="button" className="guest-back planning-back" onClick={discardPlanDraft} disabled={isSaving}>
+                        ← Cancelar y descartar borrador
+                      </button>
+                      <p className="eyebrow">BORRADOR DE PLANIFICACIÓN</p>
+                      <h1>{selectedPatientRecord.firstName} {selectedPatientRecord.lastName}</h1>
+                      <div className="planning-draft-actions">
+                        <span>Los cambios todavía no se guardaron. La planificación vigente sigue disponible para el paciente.</span>
+                        <div>
+                          <button type="button" className="delete-cancel-button" onClick={discardPlanDraft} disabled={isSaving}>
+                            Descartar
+                          </button>
+                          <button type="button" className="primary-button" onClick={saveNewPlan} disabled={isSaving}>
+                            {isSaving ? 'Guardando…' : 'Guardar nueva planificación'}
+                          </button>
+                        </div>
+                      </div>
+                      {error && <p className="form-message error-message" role="alert">{error}</p>}
+                      <ExerciseCategories
+                        mode="selection"
+                        openCategory={openCategory}
+                        setOpenCategory={setOpenCategory}
+                        selectedExerciseIds={exerciseIds}
+                        exerciseConfigurations={exerciseConfigurations}
+                        onToggleExercise={toggleExercise}
+                        onConfigureExercise={setConfiguringExercise}
+                        disabled={isSaving}
+                      />
+                    </div>
+                  )
                 ) : (
                   <div className="planning-list-screen">
                     <p className="eyebrow">PLANIFICACIÓN</p>
@@ -791,6 +913,10 @@ function TherapistWorkspace({ onLogout }) {
                                 selectPlanPatientId(patient.id)
                                 setExerciseIds([])
                                 setExerciseConfigurations({})
+                                setPlanVersions([])
+                                setPlanBaseVersion(null)
+                                setPlanFlow('choose')
+                                setPlanSaveMessage('')
                                 setConfiguringExercise(null)
                                 setPlanLoadedFor(null)
                                 setOpenCategory(null)
@@ -1274,6 +1400,15 @@ function formatExerciseSessionDate(value) {
     timeZone: 'UTC',
     dateStyle: 'long',
   }).format(new Date(`${value}T12:00:00Z`))
+}
+
+function formatPlanCreatedAt(value) {
+  const timestamp = new Date(value.includes('T') ? value : `${value.replace(' ', 'T')}Z`)
+  return new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    dateStyle: 'long',
+    timeStyle: 'short',
+  }).format(timestamp)
 }
 
 function formatPatientAppointmentDate(value) {
