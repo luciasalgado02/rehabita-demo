@@ -609,7 +609,7 @@ function TherapistWorkspace({ onLogout }) {
         setPlanLoadedFor(null)
       }
       setActiveSection('patients')
-      setPatientListMessage(`${patient.firstName} ${patient.lastName} fue eliminado de la lista de pacientes.`)
+      setPatientListMessage(`${patient.firstName} ${patient.lastName} y su historial fueron eliminados permanentemente.`)
       setDeleteConfirmationPatient(null)
     } catch (requestError) {
       setError(requestError.message)
@@ -1071,7 +1071,7 @@ function DeletePatientModal({ patient, isDeleting, onCancel, onConfirm }) {
         <p className="eyebrow">CONFIRMAR ELIMINACIÓN</p>
         <h2 id="delete-patient-title">Eliminar paciente</h2>
         <p id="delete-patient-message">
-          ¿Confirmás que querés eliminar a {patient.firstName} {patient.lastName} de la lista de pacientes?
+          ¿Confirmás que querés eliminar permanentemente a {patient.firstName} {patient.lastName} y todo su historial clínico? Esta acción no se puede deshacer.
         </p>
         {isDeleting && <p role="status">Eliminando paciente…</p>}
         <div className="delete-confirmation-actions">

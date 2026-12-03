@@ -33,7 +33,7 @@ after(async () => {
   db.close()
 })
 
-function createClient() {
+function createClient(clientBaseUrl = baseUrl) {
   let cookie = ''
   return async (urlPath, { method = 'GET', body, csrfToken, origin } = {}) => {
     const headers = {}
@@ -41,7 +41,7 @@ function createClient() {
     if (body !== undefined) headers['Content-Type'] = 'application/json'
     if (csrfToken) headers['X-CSRF-Token'] = csrfToken
     if (origin) headers.Origin = origin
-    const response = await fetch(`${baseUrl}${urlPath}`, {
+    const response = await fetch(`${clientBaseUrl}${urlPath}`, {
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -460,19 +460,29 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
   assert.equal(deniedDelete.status, 403)
 
   const patientPlanId = db.prepare('SELECT id FROM plans WHERE patient_id = ?').get(created.body.patient.id).id
+  const patientAccountId = db.prepare('SELECT user_id FROM patients WHERE id = ?')
+    .get(created.body.patient.id).user_id
+  const historySessionId = randomUUID()
+  const patientAppointmentId = randomUUID()
   db.prepare('INSERT INTO session_records (id, patient_id, plan_id, started_at) VALUES (?, ?, ?, ?)').run(
-    randomUUID(),
+    historySessionId,
     created.body.patient.id,
     patientPlanId,
     new Date().toISOString()
   )
-  const historyProtectedDelete = await therapistClient(`/api/therapist/patients/${created.body.patient.id}`, {
-    method: 'DELETE',
-    csrfToken: login.body.csrfToken,
-  })
-  assert.equal(historyProtectedDelete.status, 409)
-  assert.ok(db.prepare('SELECT id FROM patients WHERE id = ?').get(created.body.patient.id))
-  assert.ok(db.prepare('SELECT id FROM plans WHERE id = ?').get(patientPlanId))
+  db.prepare(`
+    INSERT INTO appointments
+      (id, therapist_id, patient_id, appointment_date, start_time, end_time, color)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    patientAppointmentId,
+    therapistId,
+    created.body.patient.id,
+    '2099-01-01',
+    '09:00',
+    '09:30',
+    '#cdeee6'
+  )
 
   assert.equal(
     (await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`)).body.configurations.length,
@@ -511,6 +521,18 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
     `).get(patientProfileId),
     undefined
   )
+
+  const deletePatientWithHistory = await therapistClient(`/api/therapist/patients/${created.body.patient.id}`, {
+    method: 'DELETE',
+    csrfToken: login.body.csrfToken,
+  })
+  assert.equal(deletePatientWithHistory.status, 204)
+  assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(patientAccountId), undefined)
+  assert.equal(db.prepare('SELECT id FROM patients WHERE id = ?').get(created.body.patient.id), undefined)
+  assert.equal(db.prepare('SELECT id FROM plans WHERE patient_id = ?').get(created.body.patient.id), undefined)
+  assert.equal(db.prepare('SELECT id FROM session_records WHERE id = ?').get(historySessionId), undefined)
+  assert.equal(db.prepare('SELECT id FROM appointments WHERE id = ?').get(patientAppointmentId), undefined)
+  assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(therapistId).id, therapistId)
 })
 
 test('therapists create, view, update, and delete appointments with past-time validation and overlapping slots', async () => {
@@ -984,5 +1006,61 @@ test('production sessions use secure cookie settings and reject cross-origin mut
     assert.equal(allowed.status, 204)
   } finally {
     await new Promise((resolve, reject) => productionServer.close((error) => error ? reject(error) : resolve()))
+  }
+})
+
+test('patient list reports missing plan-version migration without logging database details', async () => {
+  const failure = Object.assign(new Error('column plans.version_number does not exist'), {
+    code: '42703',
+    schema: 'public',
+    table: 'plans',
+    column: 'version_number',
+    detail: 'duplicate DNI 12345678',
+    hint: 'sensitive hint',
+    constraint: 'users_dni_key',
+  })
+  const errorDatabase = {
+    ...db,
+    all: async (sql, params = []) => {
+      if (sql.includes('FROM patients')) throw failure
+      return db.all(sql, params)
+    },
+  }
+  const errorServer = createServer(createApiApp({
+    db: errorDatabase,
+    sessionSecret: 'test-session-secret-with-at-least-thirty-two-characters',
+  }))
+  await new Promise((resolve) => errorServer.listen(0, '127.0.0.1', resolve))
+  const therapistClient = createClient(`http://127.0.0.1:${errorServer.address().port}`)
+  const csrf = await therapistClient('/api/auth/csrf')
+  const login = await therapistClient('/api/auth/login', {
+    method: 'POST',
+    csrfToken: csrf.body.csrfToken,
+    body: { dni: therapistDni, password, role: 'therapist' },
+  })
+  assert.equal(login.status, 200)
+
+  const originalConsoleError = console.error
+  const logs = []
+  console.error = (...args) => logs.push(args.join(' '))
+
+  try {
+    const response = await therapistClient('/api/therapist/patients')
+    assert.equal(response.status, 503)
+    assert.match(response.body.error, /base de datos necesita una actualización/i)
+    assert.doesNotMatch(JSON.stringify(response.body), /version_number|12345678|sensitive hint|users_dni_key/)
+    assert.equal(logs.length, 1)
+    assert.match(logs[0], /"method":"GET"/)
+    assert.match(logs[0], /"code":"42703"/)
+    assert.match(logs[0], /"column":"version_number"/)
+    assert.match(logs[0], /"category":"undefined_column"/)
+    assert.match(logs[0], /"hasMessage":true/)
+    assert.match(logs[0], /"hasDetail":true/)
+    assert.match(logs[0], /"hasHint":true/)
+    assert.match(logs[0], /"constraint":"users_dni_key"/)
+    assert.doesNotMatch(logs[0], /12345678|sensitive hint|column plans\.version_number does not exist/)
+  } finally {
+    console.error = originalConsoleError
+    await new Promise((resolve, reject) => errorServer.close((error) => error ? reject(error) : resolve()))
   }
 })

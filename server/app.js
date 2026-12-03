@@ -16,6 +16,37 @@ const EXERCISE_SPEEDS = new Set(['lenta', 'media', 'rápida'])
 const SESSION_MAX_AGE = 8 * 60 * 60 * 1000
 const dummyHash = `scrypt$32768$8$1$${randomBytes(16).toString('hex')}$${scryptSync(randomBytes(32), 'rehabita-invalid-account-salt', 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('hex')}`
 
+function safeDatabaseErrorMetadata(error, req) {
+  const safeIdentifier = (value) => typeof value === 'string' &&
+    /^[A-Za-z_][A-Za-z0-9_$]*$/.test(value) ? value : undefined
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]{1,20}$/.test(error.code)
+    ? error.code
+    : undefined
+  const errorCategories = {
+    '23502': 'not_null_violation',
+    '23503': 'foreign_key_violation',
+    '23505': 'unique_violation',
+    '42703': 'undefined_column',
+    '42P01': 'undefined_table',
+    '42501': 'insufficient_privilege',
+    '40P01': 'deadlock_detected',
+    '40001': 'serialization_failure',
+  }
+  return {
+    method: req.method,
+    path: '/api/therapist/patients',
+    code,
+    category: errorCategories[code] || 'database_or_application_error',
+    schema: safeIdentifier(error?.schema),
+    table: safeIdentifier(error?.table),
+    column: safeIdentifier(error?.column),
+    constraint: safeIdentifier(error?.constraint),
+    hasMessage: Boolean(error?.message),
+    hasDetail: Boolean(error?.detail),
+    hasHint: Boolean(error?.hint),
+  }
+}
+
 function isDni(value) {
   return typeof value === 'string' && DNI_PATTERN.test(value)
 }
@@ -596,18 +627,13 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
   app.delete('/api/therapist/patients/:patientId', requireCsrf, requireRole('therapist'), async (req, res, next) => {
     try {
       const result = await db.withTransaction(async (tx) => {
+        await tx.lockTherapist(req.user.id)
         const patient = await tx.get(`
           SELECT patients.id AS id
           FROM patients JOIN users ON users.id = patients.user_id
           WHERE patients.id = ? AND patients.therapist_id = ?
         `, [req.params.patientId, req.user.id])
         if (!patient) return 'not-found'
-
-        const hasSessionHistory = await tx.get(
-          'SELECT 1 FROM session_records WHERE patient_id = ? LIMIT 1',
-          [patient.id]
-        )
-        if (hasSessionHistory) return 'has-history'
 
         const account = await tx.get(`
           SELECT users.id AS userId
@@ -621,12 +647,6 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       })
       if (result === 'not-found') {
         res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
-        return
-      }
-      if (result === 'has-history') {
-        res.status(409).json({
-          error: 'No se puede eliminar este paciente porque conserva registros de sesiones. Conservá sus datos clínicos y consultá la política de retención.',
-        })
         return
       }
       res.status(204).end()
@@ -1123,6 +1143,11 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       res.status(400).json({ error: 'La solicitud no tiene un formato válido.' })
       return
     }
+    const patientEndpointFailure = req.path === '/api/therapist/patients' &&
+      ['GET', 'POST'].includes(req.method)
+    if (patientEndpointFailure) {
+      console.error('Patient API request failed:', JSON.stringify(safeDatabaseErrorMetadata(error, req)))
+    }
     const appointmentsTableMissing =
       (error?.code === '42P01' && /appointments/i.test(error.message || '')) ||
       (error?.code === 'SQLITE_ERROR' && /no such table:\s*appointments/i.test(error.message || ''))
@@ -1130,6 +1155,17 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       console.error('Agenda database migration is missing: 20261104000000_agenda.sql')
       res.status(503).json({
         error: 'La agenda todavía no está habilitada en la base de datos. Aplicá la migración 20261104000000_agenda.sql en Supabase e intentá nuevamente.',
+      })
+      return
+    }
+    const planVersionsMigrationMissing =
+      req.method === 'GET' && req.path === '/api/therapist/patients' &&
+      ((error?.code === '42703' &&
+        (error.column === 'version_number' || /\bplans\.version_number\b|\bversion_number\b/i.test(error.message || ''))) ||
+        (error?.code === 'SQLITE_ERROR' && /no such column:\s*(?:plans\.)?version_number/i.test(error.message || '')))
+    if (planVersionsMigrationMissing) {
+      res.status(503).json({
+        error: 'No se pudo cargar la lista de pacientes. La base de datos necesita una actualización; contactá al administrador.',
       })
       return
     }
@@ -1144,7 +1180,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       })
       return
     }
-    console.error('API request failed:', error?.name || 'Unknown error')
+    if (!patientEndpointFailure) {
+      console.error('API request failed:', error?.name || 'Unknown error')
+    }
     res.status(500).json({ error: 'Ocurrió un error. Intentá nuevamente.' })
   })
 
