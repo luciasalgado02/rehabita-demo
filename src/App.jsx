@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, LogOut, MapPin, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumnIncreasing, ClipboardList, Clock3, ContactRound, HeartPulse, LogOut, MapPin, MessageSquare, Search, UserRoundPlus, UsersRound, X } from 'lucide-react'
 import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
 import ExerciseCategories from './ExerciseCategories'
@@ -1218,21 +1218,26 @@ function PatientWorkspace({ user, onLogout }) {
         {error && <p className="form-message error-message" role="alert">{error}</p>}
         {appointmentError && <p className="form-message error-message" role="alert">{appointmentError}</p>}
         {upcomingAppointment && (
-          <section className="patient-upcoming-appointment" aria-labelledby="upcoming-appointment-title">
-            <div className="patient-appointment-icon"><CalendarDays aria-hidden="true" /></div>
-            <div className="patient-appointment-content">
-              <p className="eyebrow">PRÓXIMA CITA</p>
-              <h2 id="upcoming-appointment-title">{formatPatientAppointmentDate(upcomingAppointment.date)}</h2>
-              <p className="patient-appointment-time"><Clock3 aria-hidden="true" /> {upcomingAppointment.startTime}–{upcomingAppointment.endTime}</p>
-              <p className="patient-appointment-location"><MapPin aria-hidden="true" /> <span>Dolores, Buenos Aires<br />Calle Mar del Plata 47</span></p>
-              {upcomingAppointment.observations?.trim() && (
-                <section className="patient-appointment-message" aria-labelledby="patient-appointment-message-title">
-                  <h3 id="patient-appointment-message-title">Un mensaje para vos</h3>
+          <div className={upcomingAppointment.observations?.trim() ? 'patient-appointment-cards has-message' : 'patient-appointment-cards'}>
+            <section className="patient-upcoming-appointment" aria-labelledby="upcoming-appointment-title">
+              <div className="patient-appointment-icon"><CalendarDays aria-hidden="true" /></div>
+              <div className="patient-appointment-content">
+                <p className="eyebrow">PRÓXIMA CITA</p>
+                <h2 id="upcoming-appointment-title">{formatPatientAppointmentDate(upcomingAppointment.date)}</h2>
+                <p className="patient-appointment-time"><Clock3 aria-hidden="true" /> {upcomingAppointment.startTime}–{upcomingAppointment.endTime}</p>
+                <p className="patient-appointment-location"><MapPin aria-hidden="true" /> <span>Dolores, Buenos Aires<br />Calle Mar del Plata 47</span></p>
+              </div>
+            </section>
+            {upcomingAppointment.observations?.trim() && (
+              <section className="patient-appointment-message" aria-labelledby="patient-appointment-message-title">
+                <div className="patient-appointment-icon"><MessageSquare aria-hidden="true" /></div>
+                <div className="patient-appointment-message-content">
+                  <h2 id="patient-appointment-message-title">Un mensaje para vos</h2>
                   <p>{upcomingAppointment.observations}</p>
-                </section>
-              )}
-            </div>
-          </section>
+                </div>
+              </section>
+            )}
+          </div>
         )}
         <section className="workspace-card">
           <h2>Lista de categorías y ejercicios</h2>
