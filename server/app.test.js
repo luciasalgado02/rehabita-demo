@@ -123,7 +123,7 @@ test('authenticates role-specific accounts and protects therapist and patient op
   assert.equal((await client('/api/patient/me')).status, 401)
 })
 
-test('therapist creates a linked patient atomically and duplicate DNI is rejected', async () => {
+test('therapist creates patients with 5-to-12-character passwords and duplicate DNI is rejected', async () => {
   const therapistClient = createClient()
   const csrf = await therapistClient('/api/auth/csrf')
   const login = await therapistClient('/api/auth/login', {
@@ -134,6 +134,16 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
   assert.equal(login.status, 200)
   assert.equal(login.body.user.role, 'therapist')
 
+  const createPatientWithPassword = (dni, patientPassword) => therapistClient('/api/therapist/patients', {
+    method: 'POST',
+    csrfToken: login.body.csrfToken,
+    body: { firstName: 'Prueba', lastName: 'Contraseña', dni, password: patientPassword },
+  })
+  assert.equal((await createPatientWithPassword('00833333', 'Ab3!')).status, 400)
+  assert.equal((await createPatientWithPassword('00844444', 'Abc123!@#$%XY')).status, 400)
+  assert.equal((await createPatientWithPassword('00811111', 'Ab3!x')).status, 201)
+  assert.equal((await createPatientWithPassword('00822222', 'Abc123!@#$%X')).status, 201)
+
   const created = await therapistClient('/api/therapist/patients', {
     method: 'POST',
     csrfToken: login.body.csrfToken,
@@ -141,7 +151,7 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
       firstName: 'Eva',
       lastName: 'Nueva',
       dni: '00012345',
-      password: 'a-secure-patient-password',
+      password: 'Paciente5!',
       birthDate: '2000-01-01',
     },
   })
@@ -351,7 +361,7 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
       firstName: 'Otra',
       lastName: 'Persona',
       dni: patientDni,
-      password: 'a-secure-patient-password',
+      password: 'Paciente5!',
     },
   })
   assert.equal(duplicate.status, 409)
@@ -448,7 +458,7 @@ test('therapist creates a linked patient atomically and duplicate DNI is rejecte
       firstName: 'Sin',
       lastName: 'Permiso',
       dni: '00999999',
-      password: 'a-secure-patient-password',
+      password: 'Paciente5!',
     },
   })
   assert.equal(deniedCreate.status, 403)
@@ -545,7 +555,7 @@ test('therapists create, view, update, and delete appointments with past-time va
   })
   assert.equal(login.status, 200)
 
-  const patientPassword = 'another-secure-patient-password'
+  const patientPassword = 'Paciente6!'
   const patientCreated = await therapistClient('/api/therapist/patients', {
     method: 'POST',
     csrfToken: login.body.csrfToken,
@@ -820,7 +830,7 @@ test('patients can only see their nearest future appointment and it follows appo
     const response = await therapistClient('/api/therapist/patients', {
       method: 'POST',
       csrfToken: login.body.csrfToken,
-      body: { firstName, lastName: 'Próxima', dni, password: 'a-secure-patient-password' },
+      body: { firstName, lastName: 'Próxima', dni, password: 'Paciente5!' },
     })
     assert.equal(response.status, 201)
     return response.body.patient
@@ -868,7 +878,7 @@ test('patients can only see their nearest future appointment and it follows appo
   const patientLogin = await patientClient('/api/auth/login', {
     method: 'POST',
     csrfToken: patientCsrf.body.csrfToken,
-    body: { dni: '00111111', password: 'a-secure-patient-password', role: 'patient' },
+    body: { dni: '00111111', password: 'Paciente5!', role: 'patient' },
   })
   assert.equal(patientLogin.status, 200)
   assert.equal((await patientClient('/api/therapist/appointments?from=2026-11-01&to=2026-11-30')).status, 403)
@@ -885,7 +895,7 @@ test('patients can only see their nearest future appointment and it follows appo
   const otherPatientLogin = await otherPatientClient('/api/auth/login', {
     method: 'POST',
     csrfToken: otherPatientCsrf.body.csrfToken,
-    body: { dni: '00222222', password: 'a-secure-patient-password', role: 'patient' },
+    body: { dni: '00222222', password: 'Paciente5!', role: 'patient' },
   })
   assert.equal(otherPatientLogin.status, 200)
   const otherPatientUpcoming = await otherPatientClient('/api/patient/appointments/upcoming')

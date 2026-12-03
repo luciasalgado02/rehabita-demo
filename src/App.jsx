@@ -1208,13 +1208,13 @@ function PatientCreationForm({ form, setForm, isSaving, onSubmit }) {
   return (
     <section className="workspace-card">
       <h2>Crear cuenta de paciente</h2>
-      <p>La contraseña inicial debe tener al menos 12 caracteres. Compartila con el paciente de forma segura.</p>
+      <p>La contraseña inicial debe tener entre 5 y 12 caracteres. Podés combinar letras, números y signos. Compartila con el paciente de forma segura.</p>
       <form className="patient-form" onSubmit={onSubmit}>
         <label>Nombre<input required maxLength={100} value={form.firstName} onChange={updateForm('firstName')} /></label>
         <label>Apellido<input required maxLength={100} value={form.lastName} onChange={updateForm('lastName')} /></label>
         <label>DNI<input required inputMode="numeric" pattern="[0-9]{7,8}" maxLength={8} value={form.dni} onChange={updateForm('dni')} /></label>
         <label>Fecha de nacimiento (opcional)<input type="date" value={form.birthDate} onChange={updateForm('birthDate')} /></label>
-        <label>Contraseña inicial<input required type="password" minLength={12} maxLength={128} autoComplete="new-password" value={form.password} onChange={updateForm('password')} /></label>
+        <label>Contraseña inicial<input required type="password" minLength={5} maxLength={12} autoComplete="new-password" value={form.password} onChange={updateForm('password')} /></label>
         <button className="primary-button" disabled={isSaving}>{isSaving ? 'Creando…' : 'Crear paciente'} <span>→</span></button>
       </form>
     </section>

@@ -8,7 +8,8 @@ const PARALLELIZATION = 1
 const KEY_LENGTH = 64
 const MAX_MEMORY = 64 * 1024 * 1024
 
-export const MIN_PASSWORD_LENGTH = 12
+export const MIN_PASSWORD_LENGTH = 5
+export const MAX_PASSWORD_LENGTH = 12
 
 export async function hashPassword(password) {
   const salt = randomBytes(16)

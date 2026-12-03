@@ -2,7 +2,7 @@ import readline from 'node:readline/promises'
 import { randomUUID } from 'node:crypto'
 import { stdin, stdout } from 'node:process'
 import { openConfiguredDatabase } from './configured-db.js'
-import { hashPassword, MIN_PASSWORD_LENGTH } from './passwords.js'
+import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from './passwords.js'
 
 const DNI_PATTERN = /^\d{7,8}$/
 
@@ -60,10 +60,10 @@ try {
   rl.close()
   if (!DNI_PATTERN.test(dni)) throw new Error('El DNI debe contener 7 u 8 dígitos.')
 
-  const password = await readHidden('Contraseña (mínimo 12 caracteres, no se mostrará): ')
+  const password = await readHidden(`Contraseña (${MIN_PASSWORD_LENGTH} a ${MAX_PASSWORD_LENGTH} caracteres, no se mostrará): `)
   const confirmation = await readHidden('Confirmá la contraseña: ')
-  if (password.length < MIN_PASSWORD_LENGTH || password.length > 128) {
-    throw new Error(`La contraseña debe tener entre ${MIN_PASSWORD_LENGTH} y 128 caracteres.`)
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
+    throw new Error(`La contraseña debe tener entre ${MIN_PASSWORD_LENGTH} y ${MAX_PASSWORD_LENGTH} caracteres.`)
   }
   if (password !== confirmation) throw new Error('Las contraseñas no coinciden.')
 

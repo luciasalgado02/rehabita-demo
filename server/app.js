@@ -2,7 +2,7 @@ import express from 'express'
 import session from 'express-session'
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto'
 import { PersistentSessionStore } from './session-store.js'
-import { hashPassword, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
+import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
 import { exercisesById } from '../shared/exercises.js'
 import {
   getArgentinaDateTime,
@@ -855,11 +855,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     if (
       typeof firstName !== 'string' || firstName.trim().length < 1 || firstName.trim().length > 100 ||
       typeof lastName !== 'string' || lastName.trim().length < 1 || lastName.trim().length > 100 ||
-      !isDni(dni) || typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH || password.length > 128 ||
+      !isDni(dni) || typeof password !== 'string' ||
+      password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH ||
       !isValidBirthDate(birthDate)
     ) {
       res.status(400).json({
-        error: `Completá nombre, apellido y DNI válido, y revisá la fecha de nacimiento. La contraseña inicial debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`,
+        error: `Completá nombre, apellido y DNI válido, y revisá la fecha de nacimiento. La contraseña inicial debe tener entre ${MIN_PASSWORD_LENGTH} y ${MAX_PASSWORD_LENGTH} caracteres.`,
       })
       return
     }

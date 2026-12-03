@@ -21,7 +21,7 @@ La creación inicial no tiene endpoint público. Ejecutá una sola vez, desde un
 npm run create:therapist
 ```
 
-El comando pide el DNI de 7 u 8 dígitos y una contraseña de al menos 12 caracteres, que no se muestra mientras se escribe. No hay credenciales predeterminadas. Solo se permite una cuenta de terapeuta; una segunda ejecución se rechaza.
+El comando pide el DNI de 7 u 8 dígitos y una contraseña de entre 5 y 12 caracteres, que no se muestra mientras se escribe. No hay credenciales predeterminadas. Solo se permite una cuenta de terapeuta; una segunda ejecución se rechaza.
 
 La terapeuta puede crear cuentas de paciente después de iniciar sesión. La ficha y la cuenta se guardan en una única transacción; cada paciente queda vinculado a la terapeuta y a un ID interno. El DNI es único y se puede registrar opcionalmente la fecha de nacimiento. No existe registro público.
 
