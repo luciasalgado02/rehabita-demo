@@ -4,6 +4,12 @@ import { apiRequest } from './api'
 import { closeActivityInterval, getActivityMilliseconds } from './exerciseActivity'
 import { advanceExercisePlayback, advanceExerciseRest, createExercisePlaybackState } from './exercisePlayback'
 import { exerciseAnimations } from './exerciseAnimations'
+import {
+  advanceCognitiveQuestionTimer,
+  COGNITIVE_QUESTION_DURATION_SECONDS,
+  createCognitivePromptSchedule,
+  selectCognitiveQuestions,
+} from '../shared/cognitive-stimulation'
 
 export default function ExercisePlayer({ exercise, configuration, onBack, onFinish }) {
   const animation = exerciseAnimations[exercise.id]
@@ -12,6 +18,9 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
   const [playbackError, setPlaybackError] = useState('')
   const [sessionId, setSessionId] = useState(null)
   const [isSessionLoading, setIsSessionLoading] = useState(Boolean(configuration))
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false)
+  const [cognitiveQuestion, setCognitiveQuestion] = useState(null)
+  const [isQuestionDismissing, setIsQuestionDismissing] = useState(false)
   const videoRef = useRef(null)
   const videoEndedRef = useRef(false)
   const progressRef = useRef(progress)
@@ -23,6 +32,11 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
   const sessionEffectIdRef = useRef(0)
   const persistProgressRef = useRef(null)
   const mountedRef = useRef(true)
+  const cognitiveScheduleRef = useRef(null)
+  const cognitiveQuestionRef = useRef(null)
+  const cognitiveQuestionRemainingRef = useRef(COGNITIVE_QUESTION_DURATION_SECONDS * 1000)
+  const cognitiveQuestionIdRef = useRef(0)
+  const cognitiveQuestionDismissalRef = useRef(null)
 
   const persistProgress = useCallback((state = progressRef.current, ended = false, closePlayback = false) => {
     const currentTime = performance.now()
@@ -144,8 +158,37 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     return () => window.clearInterval(timerId)
   }, [configuration, isPaused, progress.phase, sessionId])
 
+  useEffect(() => {
+    if (!cognitiveQuestion || isQuestionDismissing || isPaused ||
+      progress.phase !== 'playing' || !isVideoPlaying) return undefined
+    let lastTick = performance.now()
+    const timerId = window.setInterval(() => {
+      const now = performance.now()
+      cognitiveQuestionRemainingRef.current = advanceCognitiveQuestionTimer(
+        cognitiveQuestionRemainingRef.current,
+        now - lastTick,
+        true
+      )
+      lastTick = now
+      if (cognitiveQuestionRemainingRef.current <= 0) {
+        setIsQuestionDismissing(true)
+        window.clearInterval(timerId)
+        cognitiveQuestionDismissalRef.current = window.setTimeout(() => {
+          cognitiveQuestionRef.current = null
+          cognitiveQuestionDismissalRef.current = null
+          setCognitiveQuestion(null)
+          setIsQuestionDismissing(false)
+        }, 220)
+      }
+    }, 100)
+    return () => window.clearInterval(timerId)
+  }, [cognitiveQuestion, isPaused, isQuestionDismissing, isVideoPlaying, progress.phase])
+
   useEffect(() => () => {
     mountedRef.current = false
+    if (cognitiveQuestionDismissalRef.current !== null) {
+      window.clearTimeout(cognitiveQuestionDismissalRef.current)
+    }
     if (videoRef.current) videoRef.current.pause()
     if (sessionIdRef.current) {
       void persistProgressRef.current?.(progressRef.current, true, true).catch(() => {})
@@ -187,17 +230,69 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     if (playbackStartedAtRef.current === null) playbackStartedAtRef.current = performance.now()
   }
 
+  const handleVideoPlaying = () => {
+    handleVideoPlay()
+    setIsVideoPlaying(true)
+  }
+
   const handleVideoPause = (event) => {
+    setIsVideoPlaying(false)
     if (event.currentTarget.ended || progressRef.current.phase !== 'playing') return
     void persistProgressRef.current?.(progressRef.current, false, true).catch(() => {})
+  }
+
+  const initializeCognitiveSchedule = (event) => {
+    if (!configuration?.cognitiveStimulation?.enabled || cognitiveScheduleRef.current !== null) return
+    const videoDuration = event.currentTarget.duration
+    if (!Number.isFinite(videoDuration) || videoDuration <= 0) {
+      cognitiveScheduleRef.current = []
+      return
+    }
+
+    const speedRate = animation.speedRates[configuration.speed] || 1
+    const schedule = createCognitivePromptSchedule(
+      configuration,
+      videoDuration / speedRate,
+      configuration.cognitiveStimulation.intensity
+    )
+    const questions = selectCognitiveQuestions(configuration.cognitiveStimulation.categories, schedule.length)
+    cognitiveScheduleRef.current = schedule.slice(0, questions.length).map((prompt, index) => ({
+      ...prompt,
+      question: questions[index],
+    }))
   }
 
   const handleVideoEnded = () => {
     if (videoEndedRef.current || progressRef.current.phase !== 'playing') return
     videoEndedRef.current = true
+    setIsVideoPlaying(false)
     const next = advanceExercisePlayback(progressRef.current, configuration)
     progressRef.current = next
     setProgress(next)
+    if (next.phase === 'complete') {
+      if (cognitiveQuestionDismissalRef.current !== null) {
+        window.clearTimeout(cognitiveQuestionDismissalRef.current)
+        cognitiveQuestionDismissalRef.current = null
+      }
+      cognitiveQuestionRef.current = null
+      setCognitiveQuestion(null)
+      setIsQuestionDismissing(false)
+    } else if (next.phase === 'playing') {
+      const scheduledPrompt = cognitiveScheduleRef.current?.find(
+        ({ completedRepetitions }) => completedRepetitions === next.completedRepetitions
+      )
+      if (scheduledPrompt && !cognitiveQuestionRef.current) {
+        if (cognitiveQuestionDismissalRef.current !== null) {
+          window.clearTimeout(cognitiveQuestionDismissalRef.current)
+          cognitiveQuestionDismissalRef.current = null
+        }
+        const question = { id: ++cognitiveQuestionIdRef.current, text: scheduledPrompt.question }
+        cognitiveQuestionRef.current = question
+        cognitiveQuestionRemainingRef.current = COGNITIVE_QUESTION_DURATION_SECONDS * 1000
+        setCognitiveQuestion(question)
+        setIsQuestionDismissing(false)
+      }
+    }
     void persistProgressRef.current?.(next, next.phase === 'complete', true).catch(() => {})
   }
 
@@ -259,8 +354,9 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
               muted
               playsInline
               preload="auto"
+              onLoadedMetadata={initializeCognitiveSchedule}
               onPlay={handleVideoPlay}
-              onPlaying={handleVideoPlay}
+              onPlaying={handleVideoPlaying}
               onPause={handleVideoPause}
               onWaiting={handleVideoPause}
               onEnded={handleVideoEnded}
@@ -272,6 +368,18 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
             />
           )}
         </div>
+
+        {cognitiveQuestion && progress.phase === 'playing' && !isPaused && isVideoPlaying && (
+          <aside
+            className={`cognitive-question-card${isQuestionDismissing ? ' is-dismissing' : ''}`}
+            role="status"
+            aria-live="polite"
+          >
+            <p>Un momento para pensar</p>
+            <strong key={cognitiveQuestion.id}>{cognitiveQuestion.text}</strong>
+            <span>Podés responder en voz alta.</span>
+          </aside>
+        )}
 
         <div className="exercise-player-progress">
           <div className="exercise-player-counters" aria-live="polite">

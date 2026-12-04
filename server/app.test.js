@@ -266,6 +266,11 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     series: 2,
     speed: 'lenta',
     restSeconds: 30,
+    cognitiveStimulation: {
+      enabled: true,
+      intensity: 'baja',
+      categories: ['lenguaje', 'calculo'],
+    },
   }
   const saveFirstPatientConfiguration = await therapistClient(
     `/api/therapist/patients/${patientProfileId}/exercises/hombro-elevacion-hacia-adelante/configuration`,
@@ -298,6 +303,11 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     series: 3,
     speed: 'media',
     restSeconds: 45,
+    cognitiveStimulation: {
+      enabled: false,
+      intensity: 'media',
+      categories: ['lenguaje', 'memoria', 'calculo', 'cultura-general'],
+    },
   }
   const saveSecondPatientConfiguration = await therapistClient(
     `/api/therapist/patients/${created.body.patient.id}/exercises/hombro-elevacion-hacia-adelante/configuration`,
@@ -317,6 +327,21 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     }
   )
   assert.equal(invalidConfiguration.status, 400)
+  const invalidCognitiveConfiguration = await therapistClient(
+    `/api/therapist/patients/${patientProfileId}/exercises/hombro-elevacion-hacia-adelante/configuration`,
+    {
+      method: 'PUT',
+      csrfToken: login.body.csrfToken,
+      body: {
+        ...firstPatientConfiguration,
+        cognitiveStimulation: {
+          ...firstPatientConfiguration.cognitiveStimulation,
+          categories: ['otra-categoria'],
+        },
+      },
+    }
+  )
+  assert.equal(invalidCognitiveConfiguration.status, 400)
   const unassignedConfiguration = await therapistClient(
     `/api/therapist/patients/${patientProfileId}/exercises/antebrazo-supinacion/configuration`,
     {
@@ -395,6 +420,11 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     series: 4,
     speed: 'media',
     restSeconds: 60,
+    cognitiveStimulation: {
+      enabled: true,
+      intensity: 'alta',
+      categories: ['memoria'],
+    },
   }
   const newPlan = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`, {
     method: 'POST',

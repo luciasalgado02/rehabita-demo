@@ -109,6 +109,9 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     ['series', 'INTEGER'],
     ['speed', 'TEXT'],
     ['rest_seconds', 'INTEGER'],
+    ['cognitive_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+    ['cognitive_intensity', 'TEXT'],
+    ['cognitive_categories', 'TEXT'],
   ]) {
     if (!planExerciseColumns.has(name)) {
       db.exec(`ALTER TABLE plan_exercises ADD COLUMN ${name} ${type}`)

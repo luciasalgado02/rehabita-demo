@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypt
 import { PersistentSessionStore } from './session-store.js'
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
 import { exercisesById } from '../shared/exercises.js'
+import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation.js'
 import {
   getArgentinaDateTime,
   isAppointmentStartInPast,
@@ -14,6 +15,8 @@ const DNI_PATTERN = /^\d{7,8}$/
 const APPOINTMENT_COLORS = new Set(['#cdeee6', '#dbeafe', '#fce7c8', '#eadcf8', '#f8d7da'])
 const EXERCISE_SPEEDS = new Set(['lenta', 'media', 'rápida'])
 const SESSION_MAX_AGE = 8 * 60 * 60 * 1000
+const COGNITIVE_CATEGORY_IDS = new Set(COGNITIVE_CATEGORIES.map(({ id }) => id))
+const COGNITIVE_INTENSITY_IDS = new Set(COGNITIVE_INTENSITIES.map(({ id }) => id))
 const dummyHash = `scrypt$32768$8$1$${randomBytes(16).toString('hex')}$${scryptSync(randomBytes(32), 'rehabita-invalid-account-salt', 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('hex')}`
 
 function safeDatabaseErrorMetadata(error, req) {
@@ -77,10 +80,34 @@ function isValidAppointmentInput(body) {
 }
 
 function isValidExerciseConfiguration(body) {
-  return body && Number.isInteger(body.repetitions) && body.repetitions >= 1 && body.repetitions <= 1000 &&
+  const cognitiveStimulation = body?.cognitiveStimulation
+  const validCognitiveStimulation = cognitiveStimulation === undefined ||
+    cognitiveStimulation && typeof cognitiveStimulation.enabled === 'boolean' &&
+    COGNITIVE_INTENSITY_IDS.has(cognitiveStimulation.intensity) &&
+    Array.isArray(cognitiveStimulation.categories) &&
+    cognitiveStimulation.categories.every((category) => COGNITIVE_CATEGORY_IDS.has(category)) &&
+    new Set(cognitiveStimulation.categories).size === cognitiveStimulation.categories.length &&
+    (!cognitiveStimulation.enabled || cognitiveStimulation.categories.length > 0)
+
+  return validCognitiveStimulation &&
+    body && Number.isInteger(body.repetitions) && body.repetitions >= 1 && body.repetitions <= 1000 &&
     Number.isInteger(body.series) && body.series >= 1 && body.series <= 100 &&
     typeof body.speed === 'string' && EXERCISE_SPEEDS.has(body.speed) &&
     Number.isInteger(body.restSeconds) && body.restSeconds >= 0 && body.restSeconds <= 3600
+}
+
+function getExerciseConfiguration(row) {
+  return {
+    repetitions: row.repetitions,
+    series: row.series,
+    speed: row.speed,
+    restSeconds: row.restSeconds,
+    cognitiveStimulation: {
+      enabled: row.cognitiveEnabled === true || row.cognitiveEnabled === 1,
+      intensity: row.cognitiveIntensity || 'media',
+      categories: row.cognitiveCategories ? JSON.parse(row.cognitiveCategories) : [...COGNITIVE_CATEGORY_IDS],
+    },
+  }
 }
 
 function getCompletedSeries(repetitions, repetitionsPerSeries, totalSeries) {
@@ -254,7 +281,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
   async function getPlanExerciseRows(query, planId) {
     return query.all(`
       SELECT exercise_id AS exerciseId, repetitions, series, speed,
-        rest_seconds AS restSeconds
+        rest_seconds AS restSeconds, cognitive_enabled AS cognitiveEnabled,
+        cognitive_intensity AS cognitiveIntensity, cognitive_categories AS cognitiveCategories
       FROM plan_exercises
       WHERE plan_id = ?
       ORDER BY exercise_id
@@ -271,10 +299,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     )
     for (const exercise of exercises) {
       const configuration = exercise.configuration
+      const cognitiveStimulation = configuration?.cognitiveStimulation
       await tx.run(`
         INSERT INTO plan_exercises
-          (plan_id, exercise_id, repetitions, series, speed, rest_seconds)
-        VALUES (?, ?, ?, ?, ?, ?)
+          (plan_id, exercise_id, repetitions, series, speed, rest_seconds,
+            cognitive_enabled, cognitive_intensity, cognitive_categories)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         planId,
         exercise.exerciseId,
@@ -282,6 +312,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         configuration?.series ?? null,
         configuration?.speed ?? null,
         configuration?.restSeconds ?? null,
+        cognitiveStimulation?.enabled ? 1 : 0,
+        cognitiveStimulation?.intensity ?? 'media',
+        JSON.stringify(cognitiveStimulation?.categories ?? [...COGNITIVE_CATEGORY_IDS]),
       ])
     }
     const plan = await tx.get(
@@ -310,7 +343,10 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         plan_exercises.repetitions AS repetitions,
         plan_exercises.series AS series,
         plan_exercises.speed AS speed,
-        plan_exercises.rest_seconds AS restSeconds
+        plan_exercises.rest_seconds AS restSeconds,
+        plan_exercises.cognitive_enabled AS cognitiveEnabled,
+        plan_exercises.cognitive_intensity AS cognitiveIntensity,
+        plan_exercises.cognitive_categories AS cognitiveCategories
       FROM plan_exercises
       JOIN plans ON plans.id = plan_exercises.plan_id
       WHERE plans.id = (
@@ -322,7 +358,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         AND plan_exercises.repetitions IS NOT NULL
       ORDER BY plan_exercises.exercise_id
     `, [patientId, therapistId ?? null])
-    return rows
+    return rows.map((row) => ({ exerciseId: row.exerciseId, ...getExerciseConfiguration(row) }))
   }
 
   app.get('/api/auth/csrf', (req, res, next) => {
@@ -678,7 +714,10 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       SELECT plans.id, plans.version_number AS version, plans.created_at AS createdAt,
         plan_exercises.exercise_id AS exerciseId,
         plan_exercises.repetitions, plan_exercises.series, plan_exercises.speed,
-        plan_exercises.rest_seconds AS restSeconds
+        plan_exercises.rest_seconds AS restSeconds,
+        plan_exercises.cognitive_enabled AS cognitiveEnabled,
+        plan_exercises.cognitive_intensity AS cognitiveIntensity,
+        plan_exercises.cognitive_categories AS cognitiveCategories
       FROM plans
       LEFT JOIN plan_exercises ON plan_exercises.plan_id = plans.id
       WHERE plans.patient_id = ? AND plans.therapist_id = ?
@@ -699,10 +738,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         versions.get(row.id).exercises.push({
           exerciseId: row.exerciseId,
           configuration: row.repetitions === null ? null : {
-            repetitions: row.repetitions,
-            series: row.series,
-            speed: row.speed,
-            restSeconds: row.restSeconds,
+            ...getExerciseConfiguration(row),
           },
         })
       }
@@ -769,9 +805,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       if (!patient) return null
       const currentPlan = await getCurrentPatientPlan(tx, patient.id, req.user.id)
       const currentExercises = currentPlan ? await getPlanExerciseRows(tx, currentPlan.id) : []
-      const currentConfigurations = new Map(currentExercises.map(({ exerciseId, ...configuration }) => [
-        exerciseId,
-        configuration.repetitions === null ? null : configuration,
+      const currentConfigurations = new Map(currentExercises.map((row) => [
+        row.exerciseId,
+        row.repetitions === null ? null : getExerciseConfiguration(row),
       ]))
       await createPlanVersion(tx, patient.id, req.user.id, exerciseIds.map((exerciseId) => ({
         exerciseId,
@@ -805,11 +841,11 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       if (!currentExercises.some(({ exerciseId }) => exerciseId === req.params.exerciseId)) {
         return { error: 'not-assigned' }
       }
-      const exercises = currentExercises.map(({ exerciseId, ...configuration }) => ({
-        exerciseId,
-        configuration: exerciseId === req.params.exerciseId
+      const exercises = currentExercises.map((row) => ({
+        exerciseId: row.exerciseId,
+        configuration: row.exerciseId === req.params.exerciseId
           ? req.body
-          : configuration.repetitions === null ? null : configuration,
+          : row.repetitions === null ? null : getExerciseConfiguration(row),
       }))
       await createPlanVersion(tx, patient.id, req.user.id, exercises)
       return { configuration: { exerciseId: req.params.exerciseId, ...req.body } }

@@ -65,7 +65,7 @@ export default function ExerciseCategories({
                       ].filter(Boolean).join(' ')
                       const configuration = exerciseConfigurations[item.id]
                       const configurationSummary = configuration
-                        ? `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed} · Descanso ${configuration.restSeconds} s`
+                        ? `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed} · Descanso ${configuration.restSeconds} s${configuration.cognitiveStimulation?.enabled ? ' · Estimulación cognitiva activa' : ''}`
                         : ''
 
                       return (

@@ -8,6 +8,7 @@ import DatePicker from './DatePicker'
 import { exerciseAnimations } from './exerciseAnimations'
 import TherapistAgenda from './TherapistAgenda'
 import { exerciseCategories } from '../shared/exercises'
+import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation'
 import {
   hasUnsavedAccessibilityChanges,
   loadAccessibilitySettings,
@@ -1146,6 +1147,11 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     series: configuration?.series?.toString() || '',
     speed: configuration?.speed || '',
     restSeconds: configuration?.restSeconds?.toString() || '',
+    cognitiveStimulation: configuration?.cognitiveStimulation || {
+      enabled: false,
+      intensity: 'media',
+      categories: COGNITIVE_CATEGORIES.map(({ id }) => id),
+    },
   }))
   const [error, setError] = useState('')
 
@@ -1160,12 +1166,17 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
   const submit = async (event) => {
     event.preventDefault()
     setError('')
+    if (form.cognitiveStimulation.enabled && form.cognitiveStimulation.categories.length === 0) {
+      setError('Seleccioná al menos una categoría de preguntas.')
+      return
+    }
     try {
       await onSave({
         repetitions: Number(form.repetitions),
         series: Number(form.series),
         speed: form.speed,
         restSeconds: Number(form.restSeconds),
+        cognitiveStimulation: form.cognitiveStimulation,
       })
     } catch (requestError) {
       setError(requestError.message || 'No se pudo guardar la configuración.')
@@ -1243,6 +1254,68 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
               onChange={(event) => setForm((current) => ({ ...current, restSeconds: event.target.value }))}
             />
           </label>
+          <fieldset className="exercise-cognitive-section">
+            <legend>Estimulación cognitiva</legend>
+            <label className="exercise-cognitive-toggle">
+              <input
+                type="checkbox"
+                checked={form.cognitiveStimulation.enabled}
+                onChange={(event) => setForm((current) => ({
+                  ...current,
+                  cognitiveStimulation: {
+                    ...current.cognitiveStimulation,
+                    enabled: event.target.checked,
+                  },
+                }))}
+              />
+              Activar preguntas durante este ejercicio
+            </label>
+            <label className="exercise-cognitive-intensity">
+              Intensidad de aparición
+              <select
+                value={form.cognitiveStimulation.intensity}
+                disabled={!form.cognitiveStimulation.enabled}
+                onChange={(event) => setForm((current) => ({
+                  ...current,
+                  cognitiveStimulation: {
+                    ...current.cognitiveStimulation,
+                    intensity: event.target.value,
+                  },
+                }))}
+              >
+                {COGNITIVE_INTENSITIES.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <div className="exercise-cognitive-categories" aria-label="Categorías de preguntas">
+              {COGNITIVE_CATEGORIES.map(({ id, label }) => (
+                <label key={id} className="exercise-cognitive-category">
+                  <input
+                    type="checkbox"
+                    checked={form.cognitiveStimulation.categories.includes(id)}
+                    disabled={!form.cognitiveStimulation.enabled}
+                    onChange={(event) => setForm((current) => {
+                      const categories = current.cognitiveStimulation.categories
+                      return {
+                        ...current,
+                        cognitiveStimulation: {
+                          ...current.cognitiveStimulation,
+                          categories: event.target.checked
+                            ? [...categories, id]
+                            : categories.filter((category) => category !== id),
+                        },
+                      }
+                    })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="exercise-cognitive-help">
+              Las preguntas aparecerán automáticamente en momentos seguros del ejercicio. La persona puede responder en voz alta.
+            </p>
+          </fieldset>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           <div className="exercise-configuration-actions">
             <button type="submit" className="primary-button" disabled={isSaving}>

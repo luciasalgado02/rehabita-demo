@@ -248,6 +248,12 @@
 .exercise-player-video-wrap { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; min-height: 260px; margin: 22px 0 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: #eaf1f0; }
 .exercise-player-video { display: block; width: 100%; height: 100%; object-fit: contain; background: #eaf1f0; }
 .exercise-player-video.is-resting { visibility: hidden; }
+.cognitive-question-card { display: grid; gap: 7px; margin: -4px 0 18px; padding: 16px 20px; border: 1px solid var(--line); border-left: 4px solid var(--mint-dark); border-radius: 12px; color: var(--ink); background: var(--mint-pale); animation: cognitive-question-enter .22s ease-out both; transition: opacity .22s ease, transform .22s ease; }
+.cognitive-question-card.is-dismissing { opacity: 0; transform: translateY(6px); }
+@keyframes cognitive-question-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.cognitive-question-card p { margin: 0; color: var(--mint-dark); font-size: calc(13px * var(--text-scale, 1)); font-weight: 700; }
+.cognitive-question-card strong { font-size: calc(18px * var(--text-scale, 1)); line-height: 1.45; }
+.cognitive-question-card span { color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); }
 .exercise-rest-overlay { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--ink); background: rgba(238, 248, 245, .97); text-align: center; }
 .exercise-rest-overlay p { margin: 0; font-size: calc(1.1rem * var(--text-scale, 1)); font-weight: 700; }
 .exercise-rest-overlay strong { color: var(--mint-dark); font-size: calc(3.2rem * var(--text-scale, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -278,6 +284,8 @@
 .dark-mode .exercise-progress-total { color: #a8e6db; }
 .dark-mode .exercise-player-video-wrap, .dark-mode .exercise-player-video { border-color: var(--line); background: #172525; }
 .dark-mode .exercise-rest-overlay { color: var(--ink); background: rgba(32, 51, 51, .97); }
+.dark-mode .cognitive-question-card { border-color: var(--line); border-left-color: var(--mint); background: #29403f; }
+.dark-mode .cognitive-question-card p { color: #a8e6db; }
 .dark-mode .exercise-safety-notice { border-color: #8d7743; background: #453a23; }
 .dark-mode .exercise-safety-notice > div > span { background: #705b28; color: #ffe19a; }
 .dark-mode .exercise-rest-overlay strong { color: #a8e6db; }
@@ -446,6 +454,15 @@
 .exercise-configuration-form label { min-width: 0; display: grid; gap: 7px; color: var(--ink); font-size: calc(14px * var(--text-scale, 1)); font-weight: 600; }
 .exercise-configuration-form input, .exercise-configuration-form select { box-sizing: border-box; width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink); font: inherit; }
 .exercise-configuration-form input:focus, .exercise-configuration-form select:focus { border-color: var(--mint-dark); outline: 3px solid rgba(104,185,170,.2); }
+.exercise-cognitive-section { grid-column: 1 / -1; min-width: 0; display: grid; gap: 13px; margin: 2px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
+.exercise-cognitive-section legend { padding: 0 6px; color: var(--ink); font-size: calc(15px * var(--text-scale, 1)); font-weight: 700; }
+.exercise-configuration-form .exercise-cognitive-section label { display: flex; align-items: center; gap: 9px; font-size: calc(14px * var(--text-scale, 1)); }
+.exercise-configuration-form .exercise-cognitive-section input[type="checkbox"] { flex: 0 0 auto; width: 18px; min-height: 18px; height: 18px; margin: 0; padding: 0; border-radius: 4px; background: transparent; accent-color: var(--mint-dark); }
+.exercise-configuration-form .exercise-cognitive-intensity { display: grid; align-items: stretch; }
+.exercise-configuration-form .exercise-cognitive-section select { grid-column: 1 / -1; }
+.exercise-cognitive-categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.exercise-configuration-form .exercise-cognitive-section .exercise-cognitive-category { min-width: 0; font-weight: 500; }
+.exercise-cognitive-help { margin: 0; color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); line-height: 1.5; }
 .exercise-configuration-form .form-message { grid-column: 1 / -1; margin: 0; }
 .exercise-configuration-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 .exercise-configuration-actions .primary-button, .exercise-configuration-actions .delete-cancel-button { min-height: 44px; margin: 0; padding: 10px 15px; border-radius: 9px; font: inherit; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; cursor: pointer; }
@@ -453,6 +470,7 @@
 .exercise-configuration-actions .delete-cancel-button:hover, .exercise-configuration-actions .delete-cancel-button:focus-visible { border-color: var(--mint); background: var(--mint-pale); outline: 3px solid rgba(104,185,170,.2); }
 .dark-mode .exercise-configuration-modal { border-color: var(--line); background: #203333; }
 .dark-mode .exercise-configuration-close, .dark-mode .exercise-configuration-form input, .dark-mode .exercise-configuration-form select, .dark-mode .exercise-configuration-actions .delete-cancel-button { border-color: var(--line); background: #29403f; color: var(--ink); }
+.dark-mode .exercise-cognitive-section { border-color: var(--line); background: rgba(32, 51, 51, .5); }
 .dark-mode .exercise-configuration-actions .delete-cancel-button:hover, .dark-mode .exercise-configuration-actions .delete-cancel-button:focus-visible { background: #31524c; }
 .dark-mode .patient-delete-button { color: #f1c5bf; border-color: #7d5752; background: #3a2f2e; }
 .dark-mode .patient-delete-button:hover, .dark-mode .patient-delete-button:focus-visible { background: #493735; }
@@ -533,6 +551,7 @@
   .delete-confirmation-actions button { width: 100%; }
   .exercise-configuration-modal { padding: 26px 20px 20px; }
   .exercise-configuration-form { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .exercise-cognitive-categories { grid-template-columns: minmax(0, 1fr); }
   .exercise-configuration-actions { flex-direction: column-reverse; }
   .exercise-configuration-actions button { width: 100%; }
 }
