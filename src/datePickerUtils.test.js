@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getCalendarDays, isDateBeforeMinimum, parseDateKey, toDateKey } from './datePickerUtils.js'
+import { createMonthDate, getCalendarDays, isDateBeforeMinimum, parseDateKey, toDateKey } from './datePickerUtils.js'
 
 test('date keys round-trip without shifting the calendar day', () => {
   const date = parseDateKey('2026-12-03')
@@ -29,4 +29,16 @@ test('calendar grids include leap days and honor the appointment minimum date', 
   assert.equal(isDateBeforeMinimum(date, '2026-12-04'), true)
   assert.equal(isDateBeforeMinimum(date, '2026-12-03'), false)
   assert.equal(isDateBeforeMinimum(date, undefined), false)
+})
+
+test('calendar month and year can be selected independently for historical dates', () => {
+  const december2026 = createMonthDate(2026, 11)
+  const march2026 = createMonthDate(december2026.getFullYear(), 2)
+  const march1990 = createMonthDate(1990, march2026.getMonth())
+  const days = getCalendarDays(march1990)
+
+  assert.equal(march1990.getFullYear(), 1990)
+  assert.equal(march1990.getMonth(), 2)
+  assert.ok(days.some((day) => toDateKey(day) === '1990-03-15'))
+  assert.equal(parseDateKey('1990-02-29'), null)
 })

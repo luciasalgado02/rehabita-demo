@@ -28,8 +28,12 @@ export function toDateKey(date) {
   return `${year}-${month}-${day}`
 }
 
+export function createMonthDate(year, monthIndex) {
+  return new Date(year, monthIndex, 1, 12)
+}
+
 export function getMonthStart(date) {
-  return new Date(date.getFullYear(), date.getMonth(), 1, 12)
+  return createMonthDate(date.getFullYear(), date.getMonth())
 }
 
 export function getCalendarDays(month) {

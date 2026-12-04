@@ -1,7 +1,8 @@
 import { createPortal } from 'react-dom'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
+  createMonthDate,
   DATE_PICKER_WEEKDAYS,
   formatDateKey,
   getCalendarDays,
@@ -12,12 +13,11 @@ import {
 } from './datePickerUtils'
 import './DatePicker.css'
 
-function formatMonth(date) {
-  return new Intl.DateTimeFormat('es-AR', {
-    month: 'long',
-    year: 'numeric',
-  }).format(date)
-}
+const MONTH_NAMES = Array.from({ length: 12 }, (_, monthIndex) =>
+  new Intl.DateTimeFormat('es-AR', { month: 'long' }).format(new Date(2020, monthIndex, 1, 12))
+)
+const FIRST_AVAILABLE_YEAR = 1900
+const YEARS_BEYOND_CURRENT = 100
 
 function formatAccessibleDate(date) {
   return new Intl.DateTimeFormat('es-AR', {
@@ -38,23 +38,44 @@ export default function DatePicker({
   placeholder = 'dd/mm/aaaa',
 }) {
   const [isOpen, setIsOpen] = useState(false)
+  const [isYearListOpen, setIsYearListOpen] = useState(false)
   const [visibleMonth, setVisibleMonth] = useState(() => getMonthStart(parseDateKey(value) || new Date()))
   const [position, setPosition] = useState(null)
   const [portalRoot, setPortalRoot] = useState(null)
   const triggerRef = useRef(null)
   const popoverRef = useRef(null)
+  const yearButtonRef = useRef(null)
+  const yearListRef = useRef(null)
   const selectedDate = useMemo(() => parseDateKey(value), [value])
   const selectedDateKey = selectedDate ? toDateKey(selectedDate) : ''
   const todayKey = toDateKey(new Date())
   const days = useMemo(() => getCalendarDays(visibleMonth), [visibleMonth])
   const minimumDate = parseDateKey(minDate)
   const minimumMonth = minimumDate ? getMonthStart(minimumDate) : null
+  const minimumYear = minimumDate?.getFullYear() ?? null
+  const minimumMonthIndex = minimumDate?.getMonth() ?? null
+  const visibleYear = visibleMonth.getFullYear()
+  const firstYear = Math.min(FIRST_AVAILABLE_YEAR, visibleYear)
+  const lastYear = Math.max(
+    new Date().getFullYear() + YEARS_BEYOND_CURRENT,
+    visibleYear,
+    minimumYear ?? visibleYear
+  )
+  const yearOptions = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index)
+  const focusYear = yearOptions.find((year) => year === visibleYear && (minimumYear === null || year >= minimumYear)) ??
+    yearOptions.find((year) => minimumYear === null || year >= minimumYear)
   const canGoToPreviousMonth = !minimumMonth || visibleMonth.getTime() > minimumMonth.getTime()
   const formattedDate = formatDateKey(value)
+  const isYearUnavailable = (year) => minimumYear !== null && year < minimumYear
+  const isMonthUnavailable = (monthIndex) =>
+    minimumYear !== null &&
+    visibleYear === minimumYear &&
+    monthIndex < minimumMonthIndex
 
   const openCalendar = () => {
     setPortalRoot(triggerRef.current?.closest('.workspace-shell') || document.body)
     setVisibleMonth(getMonthStart(selectedDate || new Date()))
+    setIsYearListOpen(false)
     setPosition(null)
     setIsOpen(true)
   }
@@ -84,6 +105,35 @@ export default function DatePicker({
     closeCalendar(true)
   }
 
+  const selectYear = (year) => {
+    if (isYearUnavailable(year)) return
+    setVisibleMonth(createMonthDate(year, visibleMonth.getMonth()))
+    setIsYearListOpen(false)
+    yearButtonRef.current?.focus({ preventScroll: true })
+  }
+
+  const selectMonth = (event) => {
+    const monthIndex = Number(event.target.value)
+    if (isMonthUnavailable(monthIndex)) return
+    setVisibleMonth(createMonthDate(visibleYear, monthIndex))
+  }
+
+  const handleYearOptionKeyDown = (event, year) => {
+    const selectableYears = yearOptions.filter((optionYear) => !isYearUnavailable(optionYear))
+    const currentIndex = selectableYears.indexOf(year)
+    let nextIndex
+
+    if (event.key === 'ArrowDown') nextIndex = Math.min(currentIndex + 1, selectableYears.length - 1)
+    else if (event.key === 'ArrowUp') nextIndex = Math.max(currentIndex - 1, 0)
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = selectableYears.length - 1
+    else return
+
+    event.preventDefault()
+    const nextYear = selectableYears[nextIndex]
+    yearListRef.current?.querySelector(`[data-year="${nextYear}"]`)?.focus()
+  }
+
   useEffect(() => {
     if (!isOpen) return undefined
 
@@ -110,6 +160,16 @@ export default function DatePicker({
       document.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [isOpen])
+
+  useEffect(() => {
+    if (!isYearListOpen) return
+    const selectedOption = yearListRef.current?.querySelector('[aria-selected="true"]')
+    selectedOption?.scrollIntoView({ block: 'center' })
+    const focusTarget = selectedOption && !selectedOption.disabled
+      ? selectedOption
+      : yearListRef.current?.querySelector('button:not(:disabled)')
+    focusTarget?.focus({ preventScroll: true })
+  }, [isYearListOpen, minimumYear, visibleYear])
 
   useEffect(() => {
     if (!isOpen) return
@@ -165,10 +225,11 @@ export default function DatePicker({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [isOpen, visibleMonth])
+  }, [isOpen, isYearListOpen, visibleMonth])
 
   const changeMonth = (amount) => {
-    setVisibleMonth((current) => new Date(current.getFullYear(), current.getMonth() + amount, 1, 12))
+    setVisibleMonth((current) => createMonthDate(current.getFullYear(), current.getMonth() + amount))
+    setIsYearListOpen(false)
   }
 
   return (
@@ -211,7 +272,36 @@ export default function DatePicker({
             >
               <ChevronLeft aria-hidden="true" />
             </button>
-            <h2 aria-live="polite">{formatMonth(visibleMonth)}</h2>
+            <h2 className="date-picker-heading" aria-live="polite">
+              <span className="date-picker-month-select-wrap">
+                <select
+                  className="date-picker-month-select"
+                  aria-label="Seleccionar mes"
+                  value={visibleMonth.getMonth()}
+                  onChange={selectMonth}
+                >
+                  {MONTH_NAMES.map((month, monthIndex) => (
+                    <option key={month} value={monthIndex} disabled={isMonthUnavailable(monthIndex)}>
+                      {month}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" />
+              </span>
+              <button
+                ref={yearButtonRef}
+                type="button"
+                className={`date-picker-year-button${isYearListOpen ? ' is-active' : ''}`}
+                aria-label={`Elegir año ${visibleYear}`}
+                aria-haspopup="listbox"
+                aria-expanded={isYearListOpen}
+                aria-controls={isYearListOpen ? `${id}-years` : undefined}
+                onClick={() => setIsYearListOpen((open) => !open)}
+              >
+                {visibleYear}
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </h2>
             <button
               type="button"
               className="date-picker-month-button"
@@ -222,39 +312,75 @@ export default function DatePicker({
             </button>
           </header>
 
-          <div className="date-picker-weekdays" aria-hidden="true">
-            {DATE_PICKER_WEEKDAYS.map(({ label: weekday }) => <span key={weekday}>{weekday}</span>)}
-          </div>
+          {isYearListOpen ? (
+            <div
+              ref={yearListRef}
+              id={`${id}-years`}
+              className="date-picker-year-options"
+              role="listbox"
+              aria-label="Años disponibles"
+              onKeyDown={(event) => {
+                const year = Number(event.target.dataset.year)
+                if (Number.isInteger(year)) handleYearOptionKeyDown(event, year)
+              }}
+            >
+              {yearOptions.map((year) => {
+                const isSelected = year === visibleYear
+                const isDisabled = isYearUnavailable(year)
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    key={year}
+                    data-year={year}
+                    className={`date-picker-year-option${isSelected ? ' is-selected' : ''}`}
+                    aria-selected={isSelected}
+                    disabled={isDisabled}
+                    tabIndex={year === focusYear ? 0 : -1}
+                    onClick={() => selectYear(year)}
+                  >
+                    {year}
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <>
+              <div className="date-picker-weekdays" aria-hidden="true">
+                {DATE_PICKER_WEEKDAYS.map(({ label: weekday }) => <span key={weekday}>{weekday}</span>)}
+              </div>
 
-          <div className="date-picker-days">
-            {days.map((date) => {
-              const dateValue = toDateKey(date)
-              const isSelected = dateValue === selectedDateKey
-              const isToday = dateValue === todayKey
-              const isOutsideMonth = date.getMonth() !== visibleMonth.getMonth()
-              const isDisabled = isDateBeforeMinimum(date, minDate)
-              const className = [
-                'date-picker-day',
-                isSelected ? 'is-selected' : '',
-                isToday ? 'is-today' : '',
-                isOutsideMonth ? 'is-outside-month' : '',
-              ].filter(Boolean).join(' ')
-              return (
-                <button
-                  type="button"
-                  key={dateValue}
-                  className={className}
-                  aria-label={formatAccessibleDate(date)}
-                  aria-pressed={isSelected}
-                  aria-current={isToday ? 'date' : undefined}
-                  disabled={isDisabled}
-                  onClick={() => selectDate(date)}
-                >
-                  {date.getDate()}
-                </button>
-              )
-            })}
-          </div>
+              <div className="date-picker-days">
+                {days.map((date) => {
+                  const dateValue = toDateKey(date)
+                  const isSelected = dateValue === selectedDateKey
+                  const isToday = dateValue === todayKey
+                  const isOutsideMonth = date.getMonth() !== visibleMonth.getMonth()
+                  const isDisabled = isDateBeforeMinimum(date, minDate)
+                  const className = [
+                    'date-picker-day',
+                    isSelected ? 'is-selected' : '',
+                    isToday ? 'is-today' : '',
+                    isOutsideMonth ? 'is-outside-month' : '',
+                  ].filter(Boolean).join(' ')
+                  return (
+                    <button
+                      type="button"
+                      key={dateValue}
+                      className={className}
+                      aria-label={formatAccessibleDate(date)}
+                      aria-pressed={isSelected}
+                      aria-current={isToday ? 'date' : undefined}
+                      disabled={isDisabled}
+                      onClick={() => selectDate(date)}
+                    >
+                      {date.getDate()}
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
 
           <footer className="date-picker-footer">
             {clearable && (
