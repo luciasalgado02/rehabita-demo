@@ -555,3 +555,20 @@
   .exercise-configuration-actions { flex-direction: column-reverse; }
   .exercise-configuration-actions button { width: 100%; }
 }
+
+.reference-home button {
+  cursor: pointer;
+  transition:
+    transform .24s cubic-bezier(.22, 1, .36, 1),
+    box-shadow .24s ease,
+    background-color .24s ease,
+    border-color .24s ease,
+    color .24s ease;
+}
+.reference-home button:not(:disabled):hover { transform: translateY(-2px); }
+.reference-home button:not(:disabled):active { transform: translateY(0) scale(.98); transition-duration: .12s; }
+.reference-home button:focus-visible { outline: 3px solid rgba(57, 139, 128, .28); outline-offset: 3px; }
+.reference-home button.home-card:not(:disabled):hover { transform: translateY(-4px); }
+.reference-home .home-card-icon { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
+.reference-home .home-card:not(:disabled):hover .home-card-icon { transform: scale(1.035); }
+.reference-home .corner-action:not(:disabled):hover span { box-shadow: 0 10px 20px rgba(115, 141, 137, .18); }
