@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Trash2, X } from 'lucide-react'
 import { apiRequest } from './api'
+import DatePicker from './DatePicker'
 import {
   getArgentinaDateTime,
   getNextArgentinaMinute,
@@ -221,6 +222,10 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
     event.preventDefault()
     if (!draft?.patientId) {
       setError('Elegí un paciente de la lista para continuar.')
+      return
+    }
+    if (!draft.date) {
+      setError('Elegí una fecha para la cita.')
       return
     }
     const isEditing = dialog.mode === 'edit'
@@ -579,7 +584,16 @@ function AppointmentDialog({
               )}
             </div>
 
-            <label>Fecha<input type="date" required min={minimumDate} value={draft.date} onChange={(event) => { setDraft((current) => ({ ...current, date: event.target.value })); onScheduleChange() }} /></label>
+            <div className="agenda-date-field">
+              <label htmlFor="agenda-appointment-date">Fecha</label>
+              <DatePicker
+                id="agenda-appointment-date"
+                label="Fecha"
+                value={draft.date}
+                minDate={minimumDate}
+                onChange={(date) => { setDraft((current) => ({ ...current, date })); onScheduleChange() }}
+              />
+            </div>
             <div className="agenda-form-row agenda-time-row">
               <label>Hora de inicio<input type="time" required min={minimumStartTime} value={draft.startTime} onChange={(event) => { setDraft((current) => ({ ...current, startTime: event.target.value })); onScheduleChange() }} /></label>
               <label>Hora de finalización<input type="time" required min={draft.startTime || undefined} value={draft.endTime} onChange={(event) => { setDraft((current) => ({ ...current, endTime: event.target.value })); onScheduleChange() }} /></label>

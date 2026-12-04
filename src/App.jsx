@@ -4,6 +4,7 @@ import { canGuestAccessExercise } from './exerciseAccess'
 import { apiRequest, getCsrfToken } from './api'
 import ExerciseCategories from './ExerciseCategories'
 import ExercisePlayer from './ExercisePlayer'
+import DatePicker from './DatePicker'
 import { exerciseAnimations } from './exerciseAnimations'
 import TherapistAgenda from './TherapistAgenda'
 import { exerciseCategories } from '../shared/exercises'
@@ -1265,7 +1266,16 @@ function PatientCreationForm({ form, setForm, isSaving, onSubmit }) {
         <label>Nombre<input required maxLength={100} value={form.firstName} onChange={updateForm('firstName')} /></label>
         <label>Apellido<input required maxLength={100} value={form.lastName} onChange={updateForm('lastName')} /></label>
         <label>DNI<input required inputMode="numeric" pattern="[0-9]{7,8}" maxLength={8} value={form.dni} onChange={updateForm('dni')} /></label>
-        <label>Fecha de nacimiento (opcional)<input type="date" value={form.birthDate} onChange={updateForm('birthDate')} /></label>
+        <div className="patient-form-date-field">
+          <label htmlFor="patient-birth-date">Fecha de nacimiento (opcional)</label>
+          <DatePicker
+            id="patient-birth-date"
+            label="Fecha de nacimiento"
+            value={form.birthDate}
+            clearable
+            onChange={(birthDate) => setForm((current) => ({ ...current, birthDate }))}
+          />
+        </div>
         <div className="patient-password-field">
           <label htmlFor="new-patient-password">Contraseña inicial</label>
           <div className="password-input-wrap">

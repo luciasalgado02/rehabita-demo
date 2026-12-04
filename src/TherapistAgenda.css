@@ -65,6 +65,8 @@
 .agenda-close-button:hover, .agenda-close-button:focus-visible { color: var(--ink); background: #eff7f6; outline: none; }
 .agenda-appointment-form { display: grid; gap: 16px; }
 .agenda-appointment-form label { display: grid; gap: 7px; color: var(--ink); font-size: calc(13px * var(--text-scale, 1)); font-weight: 700; }
+.agenda-date-field { display: grid; min-width: 0; gap: 7px; }
+.agenda-date-field > label { color: var(--ink); font-size: calc(13px * var(--text-scale, 1)); font-weight: 700; }
 .agenda-field-help { color: var(--muted); font-size: calc(11px * var(--text-scale, 1)); font-weight: 400; line-height: 1.4; }
 .agenda-appointment-form input, .agenda-appointment-form select, .agenda-appointment-form textarea { box-sizing: border-box; width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid var(--agenda-border); border-radius: 9px; color: var(--ink); background: #fbfefe; font: inherit; }
 .agenda-appointment-form input:focus-visible, .agenda-appointment-form select:focus-visible, .agenda-appointment-form textarea:focus-visible, .agenda-patient-field input:focus-visible { outline: 3px solid rgba(104,185,170,.3); border-color: var(--mint-dark); }
