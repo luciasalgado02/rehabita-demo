@@ -6,6 +6,7 @@
 .agenda-create-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: 0; white-space: nowrap; }
 .agenda-create-button svg { width: 18px; height: 18px; flex: 0 0 18px; }
 .agenda-card { padding: 20px; border: 1px solid var(--agenda-border); border-radius: 17px; background: rgba(255,255,255,.82); box-shadow: 0 8px 20px rgba(87, 126, 122, .06); }
+.agenda-screen.agenda-dialog-open .agenda-card { box-shadow: none; }
 .agenda-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 20px; }
 .agenda-date-navigation { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .agenda-date-navigation h2 { margin: 0 0 0 10px; font-size: calc(20px * var(--text-scale, 1)); text-transform: capitalize; }
@@ -109,6 +110,22 @@
 .dark-mode .agenda-patient-options button { color: var(--ink); }
 .dark-mode .agenda-patient-options button:hover { background: #36534f; }
 .dark-mode .agenda-no-patients { background: #29403f; }
+@media (max-width: 900px) {
+  .agenda-toolbar { align-items: stretch; flex-direction: column; gap: 12px; }
+  .agenda-view-switch { align-self: flex-start; }
+}
+@media (max-width: 600px) {
+  .agenda-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
+  .agenda-card { padding: 14px; }
+  .agenda-date-navigation { display: grid; grid-template-columns: 38px 38px minmax(0, 1fr); min-width: 0; }
+  .agenda-date-navigation h2 { grid-column: 1 / -1; margin: 4px 0 0; }
+  .agenda-today-button { padding-right: 6px; padding-left: 6px; }
+  .agenda-view-switch { box-sizing: border-box; align-self: stretch; width: 100%; }
+  .agenda-view-switch button { min-width: 0; flex: 1; }
+}
+@media (max-width: 420px) {
+  .agenda-view-switch { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
 @media (prefers-reduced-motion: reduce) {
   .agenda-screen *, .agenda-screen *::before, .agenda-screen *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }

@@ -720,7 +720,7 @@ function TherapistWorkspace({ onLogout }) {
         {!activeSection ? (
           <div className="therapist-watermark" aria-hidden="true">REHABITA</div>
         ) : (
-          <div className="therapist-section" key={`${activeSection}-${activeSection === 'planning' ? planPatientId || 'list' : selectedPatient?.id || ''}`}>
+          <div className={`therapist-section${activeSection === 'agenda' ? ' therapist-agenda-section' : ''}`} key={`${activeSection}-${activeSection === 'planning' ? planPatientId || 'list' : selectedPatient?.id || ''}`}>
             {activeSection === 'patients' && (
               <>
                 <p className="eyebrow">ESPACIO DE TRABAJO</p>

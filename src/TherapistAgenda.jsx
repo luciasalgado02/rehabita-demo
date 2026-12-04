@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, Plus, Trash2, X } from 'lucide-react'
 import { apiRequest } from './api'
@@ -87,7 +88,7 @@ function sortAppointments(appointments) {
 }
 
 export default function TherapistAgenda({ patients, isLoadingPatients }) {
-  const [view, setView] = useState('week')
+  const [view, setView] = useState('month')
   const [anchorDate, setAnchorDate] = useState(() => {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), now.getDate())
@@ -289,9 +290,14 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
   const matchingPatients = patients.filter((patient) =>
     `${patient.firstName} ${patient.lastName}`.toLocaleLowerCase().includes(patientQuery.trim().toLocaleLowerCase())
   ).slice(0, 6)
+  const modalRoot = document.querySelector('.workspace-shell')
+
+  if (dialog && !modalRoot) {
+    throw new Error('No se encontró el contenedor del modal de Agenda.')
+  }
 
   return (
-    <section className="agenda-screen" aria-labelledby="agenda-title">
+    <section className={`agenda-screen${dialog ? ' agenda-dialog-open' : ''}`} aria-labelledby="agenda-title">
       <header className="agenda-heading">
         <div>
           <p className="eyebrow">ESPACIO DE TRABAJO</p>
@@ -410,7 +416,7 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
         )}
       </section>
 
-      {dialog && (
+      {dialog && createPortal(
         <AppointmentDialog
           dialog={dialog}
           draft={draft}
@@ -435,7 +441,8 @@ export default function TherapistAgenda({ patients, isLoadingPatients }) {
           onCancel={() => { if (!isSaving) setDialog(null) }}
           onConfirmDelete={deleteAppointment}
           onRequestDelete={() => setDialog({ mode: 'confirm-delete', appointment: dialog.appointment })}
-        />
+        />,
+        modalRoot,
       )}
     </section>
   )
