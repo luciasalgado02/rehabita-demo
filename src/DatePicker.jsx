@@ -19,6 +19,13 @@ const MONTH_NAMES = Array.from({ length: 12 }, (_, monthIndex) =>
 const FIRST_AVAILABLE_YEAR = 1900
 const YEARS_BEYOND_CURRENT = 100
 
+function formatMonthAndYear(date) {
+  return new Intl.DateTimeFormat('es-AR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(date)
+}
+
 function formatAccessibleDate(date) {
   return new Intl.DateTimeFormat('es-AR', {
     weekday: 'long',
@@ -35,6 +42,7 @@ export default function DatePicker({
   onChange,
   minDate,
   clearable = false,
+  showMonthYearSelectors = true,
   placeholder = 'dd/mm/aaaa',
 }) {
   const [isOpen, setIsOpen] = useState(false)
@@ -55,6 +63,7 @@ export default function DatePicker({
   const minimumYear = minimumDate?.getFullYear() ?? null
   const minimumMonthIndex = minimumDate?.getMonth() ?? null
   const visibleYear = visibleMonth.getFullYear()
+  const isYearListVisible = showMonthYearSelectors && isYearListOpen
   const firstYear = Math.min(FIRST_AVAILABLE_YEAR, visibleYear)
   const lastYear = Math.max(
     new Date().getFullYear() + YEARS_BEYOND_CURRENT,
@@ -162,14 +171,14 @@ export default function DatePicker({
   }, [isOpen])
 
   useEffect(() => {
-    if (!isYearListOpen) return
+    if (!isYearListVisible) return
     const selectedOption = yearListRef.current?.querySelector('[aria-selected="true"]')
     selectedOption?.scrollIntoView({ block: 'center' })
     const focusTarget = selectedOption && !selectedOption.disabled
       ? selectedOption
       : yearListRef.current?.querySelector('button:not(:disabled)')
     focusTarget?.focus({ preventScroll: true })
-  }, [isYearListOpen, minimumYear, visibleYear])
+  }, [isYearListVisible, minimumYear, visibleYear])
 
   useEffect(() => {
     if (!isOpen) return
@@ -225,7 +234,7 @@ export default function DatePicker({
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [isOpen, isYearListOpen, visibleMonth])
+  }, [isOpen, isYearListVisible, visibleMonth])
 
   const changeMonth = (amount) => {
     setVisibleMonth((current) => createMonthDate(current.getFullYear(), current.getMonth() + amount))
@@ -272,35 +281,44 @@ export default function DatePicker({
             >
               <ChevronLeft aria-hidden="true" />
             </button>
-            <h2 className="date-picker-heading" aria-live="polite">
-              <span className="date-picker-month-select-wrap">
-                <select
-                  className="date-picker-month-select"
-                  aria-label="Seleccionar mes"
-                  value={visibleMonth.getMonth()}
-                  onChange={selectMonth}
-                >
-                  {MONTH_NAMES.map((month, monthIndex) => (
-                    <option key={month} value={monthIndex} disabled={isMonthUnavailable(monthIndex)}>
-                      {month}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown aria-hidden="true" />
-              </span>
-              <button
-                ref={yearButtonRef}
-                type="button"
-                className={`date-picker-year-button${isYearListOpen ? ' is-active' : ''}`}
-                aria-label={`Elegir año ${visibleYear}`}
-                aria-haspopup="listbox"
-                aria-expanded={isYearListOpen}
-                aria-controls={isYearListOpen ? `${id}-years` : undefined}
-                onClick={() => setIsYearListOpen((open) => !open)}
-              >
-                {visibleYear}
-                <ChevronDown aria-hidden="true" />
-              </button>
+            <h2
+              className={`date-picker-heading${showMonthYearSelectors ? '' : ' is-static'}`}
+              aria-live="polite"
+            >
+              {showMonthYearSelectors ? (
+                <>
+                  <span className="date-picker-month-select-wrap">
+                    <select
+                      className="date-picker-month-select"
+                      aria-label="Seleccionar mes"
+                      value={visibleMonth.getMonth()}
+                      onChange={selectMonth}
+                    >
+                      {MONTH_NAMES.map((month, monthIndex) => (
+                        <option key={month} value={monthIndex} disabled={isMonthUnavailable(monthIndex)}>
+                          {month}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown aria-hidden="true" />
+                  </span>
+                  <button
+                    ref={yearButtonRef}
+                    type="button"
+                    className={`date-picker-year-button${isYearListOpen ? ' is-active' : ''}`}
+                    aria-label={`Elegir año ${visibleYear}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={isYearListOpen}
+                    aria-controls={isYearListOpen ? `${id}-years` : undefined}
+                    onClick={() => setIsYearListOpen((open) => !open)}
+                  >
+                    {visibleYear}
+                    <ChevronDown aria-hidden="true" />
+                  </button>
+                </>
+              ) : (
+                <span className="date-picker-static-title">{formatMonthAndYear(visibleMonth)}</span>
+              )}
             </h2>
             <button
               type="button"
@@ -312,7 +330,7 @@ export default function DatePicker({
             </button>
           </header>
 
-          {isYearListOpen ? (
+          {isYearListVisible ? (
             <div
               ref={yearListRef}
               id={`${id}-years`}

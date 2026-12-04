@@ -591,6 +591,7 @@ function AppointmentDialog({
                 label="Fecha"
                 value={draft.date}
                 minDate={minimumDate}
+                showMonthYearSelectors={isEditing}
                 onChange={(date) => { setDraft((current) => ({ ...current, date })); onScheduleChange() }}
               />
             </div>
