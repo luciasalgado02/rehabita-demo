@@ -32,26 +32,28 @@ const QUESTION_BANK = {
   ],
 }
 
-const MAX_QUESTIONS_ABOVE_20_MINUTES = 4
-const FIRST_QUESTION_AFTER_SECONDS = 60
+const REPETITIONS_PER_COGNITIVE_QUESTION = 10
+const MAX_COGNITIVE_QUESTIONS = 4
+const MIN_PROMPT_PROGRESS_RATIO = 0.2
 const MAX_PROMPT_WINDOW_RATIO = 0.8
-const MIN_QUESTION_GAP_SECONDS = 60
 
-export function getMaximumCognitiveQuestions(durationSeconds) {
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0
-  if (durationSeconds <= 5 * 60) return 1
-  if (durationSeconds <= 12 * 60) return 2
-  if (durationSeconds <= 20 * 60) return 3
-  return MAX_QUESTIONS_ABOVE_20_MINUTES
+export function getMaximumCognitiveQuestions(totalRepetitions) {
+  if (!Number.isInteger(totalRepetitions) || totalRepetitions <= 0) return 0
+  return Math.min(
+    MAX_COGNITIVE_QUESTIONS,
+    Math.floor(totalRepetitions / REPETITIONS_PER_COGNITIVE_QUESTION)
+  )
 }
 
-export function getCognitiveQuestionCount(durationSeconds, intensity) {
-  const maximum = getMaximumCognitiveQuestions(durationSeconds)
-  if (maximum === 0) return 0
-  if (intensity === 'baja') return 1
-  if (intensity === 'media') return Math.max(1, Math.ceil(maximum / 2))
-  if (intensity === 'alta') return maximum
-  return 0
+export function getCognitiveQuestionCount(totalRepetitions, intensity) {
+  const intensityLimit = intensity === 'baja'
+    ? 1
+    : intensity === 'media'
+      ? 2
+      : intensity === 'alta'
+        ? MAX_COGNITIVE_QUESTIONS
+        : 0
+  return Math.min(getMaximumCognitiveQuestions(totalRepetitions), intensityLimit)
 }
 
 export function advanceCognitiveQuestionTimer(remainingMilliseconds, elapsedMilliseconds, isActive) {
@@ -84,7 +86,18 @@ function getPromptEndTime(startRepetitions, totalRepetitions, repetitions, repet
   return elapsedSeconds
 }
 
-export function createCognitivePromptSchedule(configuration, repetitionDurationSeconds, intensity) {
+function getTargetSeries(availableSeries, questionCount) {
+  if (questionCount === 1) {
+    return [availableSeries[Math.floor((availableSeries.length - 1) / 2)]]
+  }
+
+  return Array.from({ length: questionCount }, (_, index) => {
+    const targetIndex = Math.round(index * (availableSeries.length - 1) / (questionCount - 1))
+    return availableSeries[targetIndex]
+  })
+}
+
+export function createCognitivePromptSchedule(configuration, repetitionDurationSeconds, intensity, categories) {
   const { repetitions, series, restSeconds } = configuration
   if (!Number.isInteger(repetitions) || repetitions < 1 ||
     !Number.isInteger(series) || series < 1 ||
@@ -95,12 +108,24 @@ export function createCognitivePromptSchedule(configuration, repetitionDurationS
 
   const totalRepetitions = repetitions * series
   const totalDuration = totalRepetitions * repetitionDurationSeconds + Math.max(0, series - 1) * restSeconds
-  const requestedQuestions = getCognitiveQuestionCount(totalDuration, intensity)
+  const categoryLimit = categories === undefined
+    ? MAX_COGNITIVE_QUESTIONS
+    : getCognitiveQuestionPool(categories).length
+  const requestedQuestions = Math.min(
+    getCognitiveQuestionCount(totalRepetitions, intensity),
+    categoryLimit
+  )
+  if (requestedQuestions === 0) return []
+
+  const firstPromptRepetition = Math.ceil(totalRepetitions * MIN_PROMPT_PROGRESS_RATIO)
+  const lastPromptRepetition = Math.ceil(totalRepetitions * MAX_PROMPT_WINDOW_RATIO) - 1
   const lastPromptDeadline = totalDuration * MAX_PROMPT_WINDOW_RATIO
   const candidates = []
 
   for (let completedRepetitions = 1; completedRepetitions < totalRepetitions; completedRepetitions += 1) {
-    if (completedRepetitions % repetitions === 0) continue
+    if (completedRepetitions % repetitions === 0 ||
+      completedRepetitions < firstPromptRepetition ||
+      completedRepetitions > lastPromptRepetition) continue
     const startSeconds = getTimeAtRepetitionBoundary(
       completedRepetitions,
       repetitions,
@@ -115,59 +140,70 @@ export function createCognitivePromptSchedule(configuration, repetitionDurationS
       restSeconds,
       startSeconds
     )
-    if (startSeconds >= FIRST_QUESTION_AFTER_SECONDS && endSeconds <= lastPromptDeadline) {
-      candidates.push({ completedRepetitions, atSeconds: startSeconds })
+    if (endSeconds <= lastPromptDeadline) {
+      candidates.push({
+        completedRepetitions,
+        atSeconds: startSeconds,
+        seriesIndex: Math.floor((completedRepetitions - 1) / repetitions),
+      })
     }
   }
 
-  if (candidates.length === 0 || requestedQuestions === 0) return []
+  if (candidates.length === 0) return []
 
-  const firstTarget = Math.max(FIRST_QUESTION_AFTER_SECONDS, totalDuration * 0.2)
-  const lastTarget = lastPromptDeadline - COGNITIVE_QUESTION_DURATION_SECONDS
-  if (firstTarget > lastTarget) return []
-
-  const targets = []
-  for (let questionIndex = 0; questionIndex < requestedQuestions; questionIndex += 1) {
-    targets.push(firstTarget + (lastTarget - firstTarget) *
-      ((questionIndex + 1) / (requestedQuestions + 1))
-    )
+  const availableSeries = [...new Set(candidates.map(({ seriesIndex }) => seriesIndex))]
+  const targetSeries = getTargetSeries(availableSeries, requestedQuestions)
+  const assignmentsPerSeries = new Map()
+  for (const seriesIndex of targetSeries) {
+    assignmentsPerSeries.set(seriesIndex, (assignmentsPerSeries.get(seriesIndex) || 0) + 1)
   }
 
   const schedule = []
-  const selectedRepetitions = new Set()
-  for (const targetSeconds of targets) {
-    let closestCandidate = null
-    let closestDistance = Number.POSITIVE_INFINITY
-    for (const candidate of candidates) {
-      if (selectedRepetitions.has(candidate.completedRepetitions) ||
-        schedule.some(({ atSeconds }) =>
-          Math.abs(candidate.atSeconds - atSeconds) < MIN_QUESTION_GAP_SECONDS
-        )) {
-        continue
-      }
+  const assignmentsInSeries = new Map()
+  const minimumRepetitionGap = Math.max(1, Math.floor(totalRepetitions / (requestedQuestions + 1)))
 
-      const distance = Math.abs(candidate.atSeconds - targetSeconds)
-      if (distance < closestDistance) {
-        closestCandidate = candidate
-        closestDistance = distance
-      }
-    }
+  for (const seriesIndex of targetSeries) {
+    const candidatesInSeries = candidates.filter((candidate) => candidate.seriesIndex === seriesIndex)
+    const assignmentCount = assignmentsPerSeries.get(seriesIndex)
+    const assignmentIndex = assignmentsInSeries.get(seriesIndex) || 0
+    assignmentsInSeries.set(seriesIndex, assignmentIndex + 1)
+    const targetProgress = assignmentCount === 1
+      ? 0.9
+      : 0.2 + 0.6 * ((assignmentIndex + 1) / (assignmentCount + 1))
+    const firstCandidate = candidatesInSeries[0]
+    const lastCandidate = candidatesInSeries[candidatesInSeries.length - 1]
+    const targetRepetition = firstCandidate.completedRepetitions +
+      (lastCandidate.completedRepetitions - firstCandidate.completedRepetitions) * targetProgress
 
-    if (closestCandidate) {
-      schedule.push(closestCandidate)
-      selectedRepetitions.add(closestCandidate.completedRepetitions)
-    }
+    const selectedCandidate = candidatesInSeries
+      .filter((candidate) => schedule.every((scheduled) => {
+        const repetitionGap = Math.abs(candidate.completedRepetitions - scheduled.completedRepetitions)
+        return repetitionGap >= minimumRepetitionGap &&
+          repetitionGap * repetitionDurationSeconds >= COGNITIVE_QUESTION_DURATION_SECONDS
+      }))
+      .sort((first, second) =>
+        Math.abs(first.completedRepetitions - targetRepetition) -
+        Math.abs(second.completedRepetitions - targetRepetition) ||
+        first.completedRepetitions - second.completedRepetitions
+      )[0]
+
+    if (selectedCandidate) schedule.push(selectedCandidate)
   }
 
-  return schedule.sort((first, second) => first.atSeconds - second.atSeconds)
+  return schedule
+    .sort((first, second) => first.completedRepetitions - second.completedRepetitions)
+    .map(({ completedRepetitions, atSeconds }) => ({ completedRepetitions, atSeconds }))
+}
+
+function getCognitiveQuestionPool(categories) {
+  const categorySet = new Set(Array.isArray(categories) ? categories : [])
+  return COGNITIVE_CATEGORIES
+    .filter(({ id }) => categorySet.has(id))
+    .flatMap(({ id }) => QUESTION_BANK[id])
 }
 
 export function selectCognitiveQuestions(categories, count, random = Math.random) {
-  const categorySet = new Set(categories)
-  const questionPool = COGNITIVE_CATEGORIES
-    .filter(({ id }) => categorySet.has(id))
-    .flatMap(({ id }) => QUESTION_BANK[id])
-
+  const questionPool = getCognitiveQuestionPool(categories)
   for (let index = questionPool.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1))
     ;[questionPool[index], questionPool[swapIndex]] = [questionPool[swapIndex], questionPool[index]]

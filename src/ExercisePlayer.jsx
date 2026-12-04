@@ -265,7 +265,8 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     const schedule = createCognitivePromptSchedule(
       configuration,
       videoDuration / speedRate,
-      configuration.cognitiveStimulation.intensity
+      configuration.cognitiveStimulation.intensity,
+      configuration.cognitiveStimulation.categories
     )
     const questions = selectCognitiveQuestions(configuration.cognitiveStimulation.categories, schedule.length)
     cognitiveScheduleRef.current = schedule.slice(0, questions.length).map((prompt, index) => ({
