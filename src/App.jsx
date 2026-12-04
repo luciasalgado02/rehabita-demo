@@ -1314,12 +1314,13 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
             </div>
             <p className="exercise-cognitive-help">
               Las preguntas aparecerán automáticamente en momentos seguros del ejercicio. La persona puede responder en voz alta.
+              Confirmar este modal solo actualiza el borrador; para persistirlo y que el paciente reciba los cambios, después pulsá «Guardar nueva planificación».
             </p>
           </fieldset>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           <div className="exercise-configuration-actions">
             <button type="submit" className="primary-button" disabled={isSaving}>
-              {isSaving ? 'Guardando…' : 'Guardar cambios'}
+              {isSaving ? 'Guardando…' : 'Guardar en borrador'}
             </button>
             <button type="button" className="delete-cancel-button" onClick={onCancel} disabled={isSaving}>Cancelar</button>
           </div>

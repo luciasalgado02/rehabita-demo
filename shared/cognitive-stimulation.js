@@ -126,20 +126,40 @@ export function createCognitivePromptSchedule(configuration, repetitionDurationS
   const lastTarget = lastPromptDeadline - COGNITIVE_QUESTION_DURATION_SECONDS
   if (firstTarget > lastTarget) return []
 
-  const schedule = []
-  let previousPromptSeconds = Number.NEGATIVE_INFINITY
+  const targets = []
   for (let questionIndex = 0; questionIndex < requestedQuestions; questionIndex += 1) {
-    const targetSeconds = firstTarget + (lastTarget - firstTarget) *
+    targets.push(firstTarget + (lastTarget - firstTarget) *
       ((questionIndex + 1) / (requestedQuestions + 1))
-    const candidate = candidates.find(({ atSeconds }) =>
-      atSeconds >= targetSeconds && atSeconds - previousPromptSeconds >= MIN_QUESTION_GAP_SECONDS
     )
-    if (!candidate) continue
-    schedule.push(candidate)
-    previousPromptSeconds = candidate.atSeconds
   }
 
-  return schedule
+  const schedule = []
+  const selectedRepetitions = new Set()
+  for (const targetSeconds of targets) {
+    let closestCandidate = null
+    let closestDistance = Number.POSITIVE_INFINITY
+    for (const candidate of candidates) {
+      if (selectedRepetitions.has(candidate.completedRepetitions) ||
+        schedule.some(({ atSeconds }) =>
+          Math.abs(candidate.atSeconds - atSeconds) < MIN_QUESTION_GAP_SECONDS
+        )) {
+        continue
+      }
+
+      const distance = Math.abs(candidate.atSeconds - targetSeconds)
+      if (distance < closestDistance) {
+        closestCandidate = candidate
+        closestDistance = distance
+      }
+    }
+
+    if (closestCandidate) {
+      schedule.push(closestCandidate)
+      selectedRepetitions.add(closestCandidate.completedRepetitions)
+    }
+  }
+
+  return schedule.sort((first, second) => first.atSeconds - second.atSeconds)
 }
 
 export function selectCognitiveQuestions(categories, count, random = Math.random) {
