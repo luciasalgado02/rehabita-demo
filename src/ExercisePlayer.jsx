@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Pause, Play, Square } from 'lucide-react'
 import { apiRequest } from './api'
 import { closeActivityInterval, getActivityMilliseconds } from './exerciseActivity'
-import { advanceExercisePlayback, advanceExerciseRest, createExercisePlaybackState } from './exercisePlayback'
+import {
+  advanceExercisePlayback,
+  advanceExerciseRest,
+  createExercisePlaybackState,
+  shouldSetPlaybackPaused,
+} from './exercisePlayback'
 import { exerciseAnimations } from './exerciseAnimations'
 import {
   advanceCognitiveQuestionTimer,
@@ -237,7 +242,14 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
 
   const handleVideoPause = (event) => {
     setIsVideoPlaying(false)
-    if (event.currentTarget.ended || progressRef.current.phase !== 'playing') return
+    if (!shouldSetPlaybackPaused(progressRef.current, event.currentTarget.ended)) return
+    setIsPaused(true)
+    void persistProgressRef.current?.(progressRef.current, false, true).catch(() => {})
+  }
+
+  const handleVideoWaiting = () => {
+    setIsVideoPlaying(false)
+    if (progressRef.current.phase !== 'playing') return
     void persistProgressRef.current?.(progressRef.current, false, true).catch(() => {})
   }
 
@@ -358,7 +370,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
               onPlay={handleVideoPlay}
               onPlaying={handleVideoPlaying}
               onPause={handleVideoPause}
-              onWaiting={handleVideoPause}
+              onWaiting={handleVideoWaiting}
               onEnded={handleVideoEnded}
               onError={() => {
                 setPlaybackError('No se pudo cargar el video. Verificá que el archivo MP4 esté en public/videos/ejercicios/.')

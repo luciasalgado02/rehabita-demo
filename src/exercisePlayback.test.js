@@ -4,7 +4,16 @@ import {
   advanceExercisePlayback,
   advanceExerciseRest,
   createExercisePlaybackState,
+  shouldSetPlaybackPaused,
 } from './exercisePlayback.js'
+
+test('marks a paused video for resumption only while an exercise is playing', () => {
+  const playing = createExercisePlaybackState()
+
+  assert.equal(shouldSetPlaybackPaused(playing, false), true)
+  assert.equal(shouldSetPlaybackPaused({ ...playing, phase: 'rest' }, false), false)
+  assert.equal(shouldSetPlaybackPaused(playing, true), false)
+})
 
 test('counts exactly five complete repetitions in each of three series', () => {
   const configuration = { repetitions: 5, series: 3, restSeconds: 30 }

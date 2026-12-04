@@ -8,6 +8,10 @@ export function createExercisePlaybackState() {
   }
 }
 
+export function shouldSetPlaybackPaused(state, videoEnded) {
+  return state.phase === 'playing' && !videoEnded
+}
+
 export function advanceExercisePlayback(state, configuration) {
   if (state.phase !== 'playing') return state
 
