@@ -205,4 +205,25 @@ test('records real exercise sessions, protects patient history, and reports dail
   )
   assert.equal((await otherPatient.request(`/api/therapist/patients/${patientProfileId}/progress`)).status, 403)
   assert.equal((await therapist.request(`/api/therapist/patients/${otherPatientProfileId}/progress`)).body.sessions.length, 0)
+
+  const plans = await therapist.request(`/api/therapist/patients/${patientProfileId}/plans`)
+  const newVersion = await therapist.request(`/api/therapist/patients/${patientProfileId}/plans`, {
+    method: 'POST',
+    body: { baseVersion: plans.body.currentVersion, exercises: [] },
+  })
+  assert.equal(newVersion.status, 201)
+  assert.equal((await therapist.request(`/api/therapist/patients/${patientProfileId}/progress`)).body.sessions.length, 2)
+
+  assert.equal((await therapist.request(`/api/therapist/patients/${patientProfileId}`)).body.patient.hasSessionHistory, true)
+  const blockedDelete = await therapist.request(`/api/therapist/patients/${patientProfileId}`, { method: 'DELETE' })
+  assert.equal(blockedDelete.status, 409)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM session_records WHERE patient_id = ?').get(patientProfileId).count, 2)
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM plans WHERE patient_id = ?').get(patientProfileId).count, 2)
+  assert.equal(db.prepare('SELECT id FROM patients WHERE id = ?').get(patientProfileId).id, patientProfileId)
+  assert.equal((await patient.request('/api/patient/me')).status, 200)
+
+  assert.equal((await therapist.request(`/api/therapist/patients/${otherPatientProfileId}`)).body.patient.hasSessionHistory, false)
+  const allowedDelete = await therapist.request(`/api/therapist/patients/${otherPatientProfileId}`, { method: 'DELETE' })
+  assert.equal(allowedDelete.status, 204)
+  assert.equal(db.prepare('SELECT id FROM patients WHERE id = ?').get(otherPatientProfileId), undefined)
 })

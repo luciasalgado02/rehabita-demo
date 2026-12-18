@@ -4,8 +4,29 @@ import {
   advanceExercisePlayback,
   advanceExerciseRest,
   createExercisePlaybackState,
+  createProgressUpdate,
   shouldSetPlaybackPaused,
 } from './exercisePlayback.js'
+
+test('does not build a progress update for previews without configuration', () => {
+  const state = { ...createExercisePlaybackState(), completedRepetitions: 3 }
+
+  assert.equal(createProgressUpdate(state, null, 12_000, true), null)
+  assert.equal(createProgressUpdate(state, undefined, 12_000), null)
+})
+
+test('builds progress updates from the configured repetitions', () => {
+  const configuration = { repetitions: 5, series: 2, restSeconds: 30 }
+
+  assert.deepEqual(
+    createProgressUpdate({ ...createExercisePlaybackState(), completedRepetitions: 7 }, configuration, 65_900),
+    { completedRepetitions: 7, completedSeries: 1, activeSeconds: 65, completed: false, ended: false }
+  )
+  assert.deepEqual(
+    createProgressUpdate({ ...createExercisePlaybackState(), completedRepetitions: 10, phase: 'complete' }, configuration, 120_000),
+    { completedRepetitions: 10, completedSeries: 2, activeSeconds: 120, completed: true, ended: true }
+  )
+})
 
 test('marks a paused video for resumption only while an exercise is playing', () => {
   const playing = createExercisePlaybackState()

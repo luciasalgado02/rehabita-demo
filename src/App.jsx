@@ -6,6 +6,7 @@ import ExerciseCategories from './ExerciseCategories'
 import ExercisePlayer from './ExercisePlayer'
 import DatePicker from './DatePicker'
 import { exerciseAnimations } from './exerciseAnimations'
+import { formatExerciseSessionDate } from './exerciseSessionDate'
 import TherapistAgenda from './TherapistAgenda'
 import { exerciseCategories } from '../shared/exercises'
 import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation'
@@ -663,10 +664,15 @@ function TherapistWorkspace({ onLogout }) {
         setPlanLoadedFor(null)
       }
       setActiveSection('patients')
-      setPatientListMessage(`${patient.firstName} ${patient.lastName} y su historial fueron eliminados permanentemente.`)
+      setPatientListMessage(`${patient.firstName} ${patient.lastName} fue eliminado permanentemente.`)
       setDeleteConfirmationPatient(null)
     } catch (requestError) {
       setError(requestError.message)
+      if (requestError.status === 409) {
+        setSelectedPatient((current) =>
+          current?.id === patient.id ? { ...current, hasSessionHistory: true } : current
+        )
+      }
       setDeleteConfirmationPatient(null)
     } finally {
       setIsDeleting(false)
@@ -741,12 +747,18 @@ function TherapistWorkspace({ onLogout }) {
                     <button type="button" className="primary-button create-plan-button" onClick={() => openPlan(selectedPatient)}>Crear plan <span>→</span></button>
                     <button
                       type="button"
-                      className="patient-delete-button"
+                      className={selectedPatient.hasSessionHistory ? 'patient-delete-button is-blocked' : 'patient-delete-button'}
                       onClick={() => setDeleteConfirmationPatient(selectedPatient)}
-                      disabled={isDeleting}
+                      disabled={isDeleting || selectedPatient.hasSessionHistory !== false}
+                      aria-describedby={selectedPatient.hasSessionHistory ? 'patient-delete-note' : undefined}
                     >
                       Eliminar paciente
                     </button>
+                    {selectedPatient.hasSessionHistory && (
+                      <p className="patient-delete-note" id="patient-delete-note">
+                        Este paciente tiene registros de sesiones. Para conservar su historial clínico, no se puede eliminar.
+                      </p>
+                    )}
                   </section>
                 ) : (
                   <>
@@ -1125,7 +1137,7 @@ function DeletePatientModal({ patient, isDeleting, onCancel, onConfirm }) {
         <p className="eyebrow">CONFIRMAR ELIMINACIÓN</p>
         <h2 id="delete-patient-title">Eliminar paciente</h2>
         <p id="delete-patient-message">
-          ¿Confirmás que querés eliminar permanentemente a {patient.firstName} {patient.lastName} y todo su historial clínico? Esta acción no se puede deshacer.
+          ¿Confirmás que querés eliminar permanentemente a {patient.firstName} {patient.lastName}? Se borrarán su cuenta, sus datos, sus citas y su planificación. Esta acción no se puede deshacer.
         </p>
         {isDeleting && <p role="status">Eliminando paciente…</p>}
         <div className="delete-confirmation-actions">
@@ -1551,13 +1563,6 @@ function formatActivityDuration(totalSeconds) {
   if (!minutes) return `${remainingSeconds} ${secondLabel}`
   if (!remainingSeconds) return `${minutes} ${minuteLabel}`
   return `${minutes} ${minuteLabel} y ${remainingSeconds} ${secondLabel}`
-}
-
-function formatExerciseSessionDate(value) {
-  return new Intl.DateTimeFormat('es-AR', {
-    timeZone: 'UTC',
-    dateStyle: 'long',
-  }).format(new Date(`${value}T12:00:00Z`))
 }
 
 function formatPlanCreatedAt(value) {

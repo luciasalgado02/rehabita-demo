@@ -6,6 +6,7 @@ import {
   advanceExercisePlayback,
   advanceExerciseRest,
   createExercisePlaybackState,
+  createProgressUpdate,
   shouldSetPlaybackPaused,
 } from './exercisePlayback'
 import { exerciseAnimations } from './exerciseAnimations'
@@ -44,6 +45,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
   const cognitiveQuestionDismissalRef = useRef(null)
 
   const persistProgress = useCallback((state = progressRef.current, ended = false, closePlayback = false) => {
+    if (!configuration) return Promise.resolve()
     const currentTime = performance.now()
     if (closePlayback) {
       const closedInterval = closeActivityInterval(
@@ -59,14 +61,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
       playbackStartedAtRef.current,
       currentTime
     )
-    const completed = state.phase === 'complete'
-    const request = {
-      completedRepetitions: state.completedRepetitions,
-      completedSeries: Math.floor(state.completedRepetitions / configuration.repetitions),
-      activeSeconds: Math.floor(activeMilliseconds / 1000),
-      completed,
-      ended: ended || completed,
-    }
+    const request = createProgressUpdate(state, configuration, activeMilliseconds, ended)
     const id = sessionIdRef.current
     if (!id) return Promise.resolve()
 

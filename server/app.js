@@ -657,7 +657,17 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
       return
     }
-    res.json({ patient: { ...patient, age: getAge(patient.birthDate) } })
+    const sessionHistory = await db.get(
+      'SELECT 1 AS found FROM session_records WHERE patient_id = ? LIMIT 1',
+      [patient.id]
+    )
+    res.json({
+      patient: {
+        ...patient,
+        age: getAge(patient.birthDate),
+        hasSessionHistory: Boolean(sessionHistory),
+      },
+    })
   })
 
   app.delete('/api/therapist/patients/:patientId', requireCsrf, requireRole('therapist'), async (req, res, next) => {
@@ -671,6 +681,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         `, [req.params.patientId, req.user.id])
         if (!patient) return 'not-found'
 
+        const hasSessionHistory = await tx.get(
+          'SELECT 1 AS found FROM session_records WHERE patient_id = ? LIMIT 1',
+          [patient.id]
+        )
+        if (hasSessionHistory) return 'has-history'
+
         const account = await tx.get(`
           SELECT users.id AS userId
           FROM patients JOIN users ON users.id = patients.user_id
@@ -683,6 +699,12 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       })
       if (result === 'not-found') {
         res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
+        return
+      }
+      if (result === 'has-history') {
+        res.status(409).json({
+          error: 'No se puede eliminar este paciente porque conserva registros de sesiones. Conservá sus datos clínicos y consultá la política de retención.',
+        })
         return
       }
       res.status(204).end()

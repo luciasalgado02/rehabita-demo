@@ -12,6 +12,18 @@ export function shouldSetPlaybackPaused(state, videoEnded) {
   return state.phase === 'playing' && !videoEnded
 }
 
+export function createProgressUpdate(state, configuration, activeMilliseconds, ended = false) {
+  if (!configuration) return null
+  const completed = state.phase === 'complete'
+  return {
+    completedRepetitions: state.completedRepetitions,
+    completedSeries: Math.floor(state.completedRepetitions / configuration.repetitions),
+    activeSeconds: Math.floor(activeMilliseconds / 1000),
+    completed,
+    ended: ended || completed,
+  }
+}
+
 export function advanceExercisePlayback(state, configuration) {
   if (state.phase !== 'playing') return state
 

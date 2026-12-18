@@ -545,6 +545,10 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     []
   )
 
+  const patientWithoutHistory = await therapistClient(`/api/therapist/patients/${patientProfileId}`)
+  assert.equal(patientWithoutHistory.status, 200)
+  assert.equal(patientWithoutHistory.body.patient.hasSessionHistory, false)
+
   const deletePatient = await therapistClient(`/api/therapist/patients/${patientProfileId}`, {
     method: 'DELETE',
     csrfToken: login.body.csrfToken,
@@ -562,17 +566,24 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     undefined
   )
 
+  const patientWithHistory = await therapistClient(`/api/therapist/patients/${created.body.patient.id}`)
+  assert.equal(patientWithHistory.status, 200)
+  assert.equal(patientWithHistory.body.patient.hasSessionHistory, true)
+
   const deletePatientWithHistory = await therapistClient(`/api/therapist/patients/${created.body.patient.id}`, {
     method: 'DELETE',
     csrfToken: login.body.csrfToken,
   })
-  assert.equal(deletePatientWithHistory.status, 204)
-  assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(patientAccountId), undefined)
-  assert.equal(db.prepare('SELECT id FROM patients WHERE id = ?').get(created.body.patient.id), undefined)
-  assert.equal(db.prepare('SELECT id FROM plans WHERE patient_id = ?').get(created.body.patient.id), undefined)
-  assert.equal(db.prepare('SELECT id FROM session_records WHERE id = ?').get(historySessionId), undefined)
-  assert.equal(db.prepare('SELECT id FROM appointments WHERE id = ?').get(patientAppointmentId), undefined)
+  assert.equal(deletePatientWithHistory.status, 409)
+  assert.match(deletePatientWithHistory.body.error, /conserva registros de sesiones/)
+  assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(patientAccountId).id, patientAccountId)
+  assert.equal(db.prepare('SELECT id FROM patients WHERE id = ?').get(created.body.patient.id).id, created.body.patient.id)
+  assert.equal(db.prepare('SELECT id FROM plans WHERE id = ?').get(patientPlanId).id, patientPlanId)
+  assert.equal(db.prepare('SELECT id FROM session_records WHERE id = ?').get(historySessionId).id, historySessionId)
+  assert.equal(db.prepare('SELECT id FROM appointments WHERE id = ?').get(patientAppointmentId).id, patientAppointmentId)
   assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(therapistId).id, therapistId)
+
+  assert.equal(db.prepare('SELECT active FROM users WHERE id = ?').get(patientAccountId).active, 1)
 })
 
 test('therapists create, view, update, and delete appointments with past-time validation and overlapping slots', async () => {
