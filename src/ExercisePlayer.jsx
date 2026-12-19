@@ -35,7 +35,6 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const [cognitiveQuestion, setCognitiveQuestion] = useState(null)
   const [isQuestionDismissing, setIsQuestionDismissing] = useState(false)
   const [isActivityReady, setIsActivityReady] = useState(false)
-  const [activityPrompt, setActivityPrompt] = useState('')
   const [rewardToast, setRewardToast] = useState(null)
   const [endedEarly, setEndedEarly] = useState(false)
   const videoRef = useRef(null)
@@ -428,13 +427,12 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                     speedRate={speedRate}
                     ariaLabel={`Vista previa de ${animation.name}: ${activity.title}`}
                     onReady={() => setIsActivityReady(true)}
-                    onPrompt={setActivityPrompt}
                     onError={handleActivityError}
                   />
                 </Suspense>
               </div>
-              <p className="exercise-activity-prompt" aria-live="polite">
-                {!isActivityReady ? 'Preparando la animación…' : isPaused ? 'Vista previa en pausa' : activityPrompt || ' '}
+              <p className={isActivityReady && !isPaused ? 'exercise-activity-prompt is-idle' : 'exercise-activity-prompt'} aria-live="polite">
+                {!isActivityReady ? 'Preparando la animación…' : isPaused ? 'Vista previa en pausa' : ' '}
               </p>
               <div className="exercise-player-actions">
                 <button type="button" className="primary-button" onClick={() => setIsPaused((value) => !value)} disabled={!isActivityReady}>
@@ -480,7 +478,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
             ? `Descansá un momento · La serie ${progress.series + 1} de ${configuration.series} empieza sola en ${waitSeconds} s`
             : progress.phase === 'interval'
               ? `${activity?.intervalPrompt} · La próxima repetición empieza en ${waitSeconds} s`
-              : activityPrompt || activity?.intervalPrompt || ' '
+              : ''
 
   return (
     <div className="exercise-detail-view exercise-player-view">
@@ -505,7 +503,6 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                     initializeCognitiveSchedule(cycleSeconds)
                     setIsActivityReady(true)
                   }}
-                  onPrompt={setActivityPrompt}
                   onPlayingChange={handleActivityPlayingChange}
                   onCycleComplete={completeCycle}
                   onError={handleActivityError}
@@ -513,8 +510,10 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
               </Suspense>
               {rewardToast && <p key={rewardToast.id} className="exercise-reward-toast" role="status">{rewardToast.text}</p>}
             </div>
-            <p className={isWaiting || isPaused ? 'exercise-activity-prompt is-waiting' : 'exercise-activity-prompt'} aria-live="polite">
-              {activityStatus}
+            {/* Durante el movimiento no se muestran consignas: cambiaban varias veces por vuelta y no se
+                llegaban a leer. Solo quedan los avisos lentos (intervalo, descanso, pausa y final). */}
+            <p className={`exercise-activity-prompt${isWaiting || isPaused ? ' is-waiting' : ''}${activityStatus ? '' : ' is-idle'}`} aria-live="polite">
+              {activityStatus || ' '}
             </p>
           </>
         ) : (

@@ -43,7 +43,7 @@ Creá `src/activities/<actividad>/index.js` con dos exportaciones: `cycleSeconds
 | `stage` | La escena. Necesita `update(dt, args)` y `dispose()`. |
 | `ready` | Promesa que se cumple cuando el personaje está listo. |
 | `cycleSeconds` | Duración de una vuelta a velocidad 1×. |
-| `frameAt(t)` | Devuelve `{ args, prompt, level }` para el instante `t` de la vuelta. `level` va de 0 (reposo) a 1 (final del recorrido). |
+| `frameAt(t)` | Devuelve `{ args, prompt, level }` para el instante `t` de la vuelta. `level` va de 0 (reposo) a 1 (final del recorrido). `prompt` no se muestra al paciente: las consignas cambiaban varias veces por vuelta y no se llegaban a leer. |
 | `restFrame()` | Los `args` de la pose de reposo. |
 | `relaxFrame(level, elapsed)` | Los `args` para volver al reposo si se interrumpe la vuelta. |
 | `prepare({ totalCycles })` | Arma una recompensa por vuelta asignada. Solo se llama en una sesión real. |

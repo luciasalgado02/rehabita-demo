@@ -582,6 +582,7 @@
 .exercise-activity-loading { margin: 0; color: var(--muted); font-size: calc(.95rem * var(--text-scale, 1)); }
 .exercise-activity-prompt { min-height: 1.5em; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; color: var(--ink); background: var(--mint-pale); font-size: calc(1.15rem * var(--text-scale, 1)); font-weight: 700; line-height: 1.4; text-align: center; }
 .exercise-activity-prompt.is-waiting { background: var(--yellow-pale); }
+.exercise-activity-prompt.is-idle, .dark-mode .exercise-activity-prompt.is-idle { background: transparent; }
 .exercise-reward-toast { position: absolute; z-index: 2; top: 12px; left: 50%; margin: 0; padding: 6px 16px; border-radius: 999px; color: #5a3d0f; background: rgba(255, 244, 216, .94); box-shadow: 0 6px 16px rgba(90, 61, 15, .16); font-size: calc(1rem * var(--text-scale, 1)); font-weight: 700; transform: translateX(-50%); animation: exercise-reward-toast 1.5s ease-out both; pointer-events: none; }
 @keyframes exercise-reward-toast { 0% { opacity: 0; transform: translate(-50%, -6px); } 15%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -4px); } }
 .dark-mode .exercise-activity-prompt { color: var(--ink); background: #29403f; }
