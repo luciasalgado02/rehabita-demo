@@ -1,11 +1,65 @@
+// Cómo se muestra cada ejercicio. Un ejercicio con «activity» usa una actividad 3D
+// (src/activities/<carpeta>/); si no, se reproduce «videoSrc».
+// speedRates se aplica una sola vez: al video (playbackRate) o al reloj de la actividad.
+const speedRates = Object.freeze({
+  lenta: 0.75,
+  media: 1,
+  rápida: 1.25,
+})
+
 export const exerciseAnimations = {
   'hombro-elevacion-hacia-adelante': {
     name: 'Elevación hacia adelante de hombros',
     videoSrc: '/videos/ejercicios/elevacion-hacia-adelante-hombros.mp4',
-    speedRates: {
-      lenta: 0.75,
-      media: 1,
-      rápida: 1.25,
+    speedRates,
+    activity: {
+      load: () => import('./activities/valle/index.js'),
+      title: 'El valle de los globos',
+      intro: 'Hoy vamos a llenar el cielo de globos',
+      intervalPrompt: 'Dejá los brazos a los costados',
+      completeTitle: '¡Mirá cómo quedó el valle!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Despegó!',
+      rewardText: (count) => `${count} ${count === 1 ? 'globo' : 'globos'} en vuelo`,
+    },
+  },
+  'hombro-rotacion-interna': {
+    name: 'Rotación interna de hombros',
+    speedRates,
+    activity: {
+      load: () => import('./activities/jardin/flores.js'),
+      title: 'El jardín de las mariposas · La flor escondida',
+      intervalPrompt: 'Dejá los brazos a los costados',
+      completeTitle: '¡Mirá cómo quedó tu jardín!',
+      endedTitle: 'Guardamos tu jardín. Podés descansar',
+      rewardToast: '¡Se abrió una flor!',
+      rewardText: (count) => `${count} ${count === 1 ? 'flor abierta' : 'flores abiertas'}`,
+    },
+  },
+  'hombro-rotacion-externa': {
+    name: 'Rotación externa de hombros',
+    speedRates,
+    activity: {
+      load: () => import('./activities/jardin/mariposas.js'),
+      title: 'El jardín de las mariposas · El vuelo de las alas',
+      intervalPrompt: 'Dejá los brazos a los costados',
+      completeTitle: '¡Mirá cómo quedó tu jardín!',
+      endedTitle: 'Guardamos tu jardín. Podés descansar',
+      rewardToast: '¡Llegó una mariposa!',
+      rewardText: (count) => `${count} ${count === 1 ? 'mariposa' : 'mariposas'}`,
+    },
+  },
+  'hombro-extension': {
+    name: 'Extensión de hombros',
+    speedRates,
+    activity: {
+      load: () => import('./activities/muelle/index.js'),
+      title: 'El muelle de las luciérnagas',
+      intervalPrompt: 'Dejá los brazos a los costados',
+      completeTitle: '¡El camino está iluminado!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Se encendió un farol!',
+      rewardText: (count) => `${count} ${count === 1 ? 'farol encendido' : 'faroles encendidos'}`,
     },
   },
 }

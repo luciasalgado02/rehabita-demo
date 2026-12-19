@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, Pause, Play, Square } from 'lucide-react'
 import { apiRequest } from './api'
 import { closeActivityInterval, getActivityMilliseconds } from './exerciseActivity'
 import {
   advanceExercisePlayback,
-  advanceExerciseRest,
+  advanceExerciseWait,
   createExercisePlaybackState,
   shouldSetPlaybackPaused,
 } from './exercisePlayback'
@@ -16,19 +16,33 @@ import {
   selectCognitiveQuestions,
 } from '../shared/cognitive-stimulation'
 
-export default function ExercisePlayer({ exercise, configuration, onBack, onFinish }) {
+// La escena 3D (Three.js y el personaje) se descarga solo al abrir un ejercicio que la usa.
+const ActivityStage = lazy(() => import('./activities/ActivityStage'))
+const WAIT_TICK_MILLISECONDS = 100
+const REWARD_TOAST_MILLISECONDS = 1500
+
+export default function ExercisePlayer({ exercise, configuration, preview = false, onBack, onFinish }) {
   const animation = exerciseAnimations[exercise.id]
+  const activity = animation.activity
+  const isSession = Boolean(configuration) && !preview
+  const speedRate = animation.speedRates[configuration?.speed] || 1
   const [progress, setProgress] = useState(createExercisePlaybackState)
   const [isPaused, setIsPaused] = useState(false)
   const [playbackError, setPlaybackError] = useState('')
   const [sessionId, setSessionId] = useState(null)
-  const [isSessionLoading, setIsSessionLoading] = useState(Boolean(configuration))
+  const [isSessionLoading, setIsSessionLoading] = useState(isSession)
   const [isVideoPlaying, setIsVideoPlaying] = useState(false)
   const [cognitiveQuestion, setCognitiveQuestion] = useState(null)
   const [isQuestionDismissing, setIsQuestionDismissing] = useState(false)
+  const [isActivityReady, setIsActivityReady] = useState(false)
+  const [activityPrompt, setActivityPrompt] = useState('')
+  const [rewardToast, setRewardToast] = useState(null)
+  const [endedEarly, setEndedEarly] = useState(false)
   const videoRef = useRef(null)
   const videoEndedRef = useRef(false)
   const progressRef = useRef(progress)
+  const isPausedRef = useRef(isPaused)
+  const completedCycleKeysRef = useRef(new Set())
   const sessionIdRef = useRef(null)
   const accumulatedActivityRef = useRef(0)
   const playbackStartedAtRef = useRef(null)
@@ -42,6 +56,11 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
   const cognitiveQuestionRemainingRef = useRef(COGNITIVE_QUESTION_DURATION_SECONDS * 1000)
   const cognitiveQuestionIdRef = useRef(0)
   const cognitiveQuestionDismissalRef = useRef(null)
+  const rewardToastTimerRef = useRef(null)
+
+  useEffect(() => {
+    isPausedRef.current = isPaused
+  }, [isPaused])
 
   const persistProgress = useCallback((state = progressRef.current, ended = false, closePlayback = false) => {
     const currentTime = performance.now()
@@ -89,7 +108,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
 
   useEffect(() => {
     mountedRef.current = true
-    if (!configuration) return undefined
+    if (!isSession) return undefined
 
     let active = true
     const effectId = ++sessionEffectIdRef.current
@@ -127,41 +146,48 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
         }
       })
     return () => { active = false }
-  }, [configuration, exercise.id])
+  }, [isSession, exercise.id])
 
   useEffect(() => {
-    if (!configuration || !sessionId) return undefined
+    if (activity || !isSession || !sessionId) return undefined
     if (progress.phase !== 'playing' || isPaused) return undefined
     const video = videoRef.current
     if (!video) return undefined
-    video.playbackRate = animation.speedRates[configuration.speed] || 1
+    video.playbackRate = speedRate
     const playRequest = video.play()
     playRequest?.catch(() => {
       setPlaybackError('No se pudo iniciar el video. Presioná Reanudar para volver a intentar.')
       setIsPaused(true)
     })
     return undefined
-  }, [animation, configuration, isPaused, progress.phase, progress.repetition, progress.series, sessionId])
+  }, [activity, isSession, isPaused, progress.phase, progress.repetition, progress.series, sessionId, speedRate])
 
+  // Descansos entre series e intervalos entre repeticiones: segundos reales, solo sin pausa.
   useEffect(() => {
-    if (progress.phase !== 'rest' || isPaused) return undefined
+    if ((progress.phase !== 'rest' && progress.phase !== 'interval') || isPaused) return undefined
+    let lastTick = performance.now()
     const timerId = window.setInterval(() => {
-      const next = advanceExerciseRest(progressRef.current)
+      const now = performance.now()
+      const previous = progressRef.current
+      const next = advanceExerciseWait(previous, (now - lastTick) / 1000)
+      lastTick = now
       progressRef.current = next
-      setProgress(next)
-    }, 1000)
+      if (next.phase !== previous.phase || Math.ceil(next.remainingSeconds) !== Math.ceil(previous.remainingSeconds)) {
+        setProgress(next)
+      }
+    }, WAIT_TICK_MILLISECONDS)
     return () => window.clearInterval(timerId)
   }, [isPaused, progress.phase])
 
   useEffect(() => {
-    if (!sessionId || !configuration || progress.phase !== 'playing' || isPaused) return undefined
+    if (!sessionId || !isSession || progress.phase !== 'playing' || isPaused) return undefined
     const timerId = window.setInterval(() => {
       if (playbackStartedAtRef.current !== null) {
         void persistProgressRef.current?.().catch(() => {})
       }
     }, 3000)
     return () => window.clearInterval(timerId)
-  }, [configuration, isPaused, progress.phase, sessionId])
+  }, [isSession, isPaused, progress.phase, sessionId])
 
   useEffect(() => {
     if (!cognitiveQuestion || isQuestionDismissing || isPaused ||
@@ -194,20 +220,34 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     if (cognitiveQuestionDismissalRef.current !== null) {
       window.clearTimeout(cognitiveQuestionDismissalRef.current)
     }
+    if (rewardToastTimerRef.current !== null) window.clearTimeout(rewardToastTimerRef.current)
     if (videoRef.current) videoRef.current.pause()
     if (sessionIdRef.current) {
       void persistProgressRef.current?.(progressRef.current, true, true).catch(() => {})
     }
   }, [])
 
+  const pause = useCallback(() => {
+    if (progressRef.current.phase === 'playing') videoRef.current?.pause()
+    if (activity && !isPausedRef.current && sessionIdRef.current) {
+      void persistProgressRef.current?.(progressRef.current, false, true).catch(() => {})
+    }
+    setIsPaused(true)
+  }, [activity])
+
+  // Una pestaña o aplicación en segundo plano no avanza la guía ni suma progreso.
+  useEffect(() => {
+    if (!isSession) return undefined
+    const handleVisibilityChange = () => {
+      if (document.hidden && progressRef.current.phase !== 'complete') pause()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [isSession, pause])
+
   const resume = () => {
     setPlaybackError('')
     setIsPaused(false)
-  }
-
-  const pause = () => {
-    if (progress.phase === 'playing') videoRef.current?.pause()
-    setIsPaused(true)
   }
 
   const exitExercise = async () => {
@@ -222,12 +262,27 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
 
   const finishExercise = async () => {
     videoRef.current?.pause()
+    const finished = progressRef.current.phase === 'complete' || endedEarly
     try {
       await persistProgress(progressRef.current, true, true)
+      // Salir antes: se conservan las vueltas terminadas y se ofrece la pregunta final.
+      if (!finished && sessionIdRef.current) {
+        setEndedEarly(true)
+        setIsPaused(false)
+        return
+      }
       onFinish()
     } catch {
       return
     }
+  }
+
+  const submitPatientReport = async (answer, repetitions) => {
+    await sessionWriteQueueRef.current.catch(() => {})
+    await apiRequest(`/api/patient/exercise-sessions/${encodeURIComponent(sessionIdRef.current)}/report`, {
+      method: 'PUT',
+      body: repetitions === null ? { answer } : { answer, repetitions },
+    })
   }
 
   const handleVideoPlay = () => {
@@ -253,18 +308,32 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     void persistProgressRef.current?.(progressRef.current, false, true).catch(() => {})
   }
 
-  const initializeCognitiveSchedule = (event) => {
+  // Tiempo de actividad de la guía 3D: igual que con el video, solo mientras se mueve.
+  const handleActivityPlayingChange = (isPlaying) => {
+    setIsVideoPlaying(isPlaying)
+    if (isPlaying) {
+      if (playbackStartedAtRef.current === null) playbackStartedAtRef.current = performance.now()
+      return
+    }
+    const closedInterval = closeActivityInterval(
+      accumulatedActivityRef.current,
+      playbackStartedAtRef.current,
+      performance.now()
+    )
+    accumulatedActivityRef.current = closedInterval.accumulatedMilliseconds
+    playbackStartedAtRef.current = closedInterval.playbackStartedAt
+  }
+
+  const initializeCognitiveSchedule = (cycleSeconds) => {
     if (!configuration?.cognitiveStimulation?.enabled || cognitiveScheduleRef.current !== null) return
-    const videoDuration = event.currentTarget.duration
-    if (!Number.isFinite(videoDuration) || videoDuration <= 0) {
+    if (!Number.isFinite(cycleSeconds) || cycleSeconds <= 0) {
       cognitiveScheduleRef.current = []
       return
     }
 
-    const speedRate = animation.speedRates[configuration.speed] || 1
     const schedule = createCognitivePromptSchedule(
       configuration,
-      videoDuration / speedRate,
+      cycleSeconds / speedRate,
       configuration.cognitiveStimulation.intensity,
       configuration.cognitiveStimulation.categories
     )
@@ -275,13 +344,29 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     }))
   }
 
-  const handleVideoEnded = () => {
-    if (videoEndedRef.current || progressRef.current.phase !== 'playing') return
-    videoEndedRef.current = true
+  const showRewardToast = () => {
+    if (!activity?.rewardToast) return
+    if (rewardToastTimerRef.current !== null) window.clearTimeout(rewardToastTimerRef.current)
+    setRewardToast({ id: Date.now(), text: activity.rewardToast })
+    rewardToastTimerRef.current = window.setTimeout(() => {
+      rewardToastTimerRef.current = null
+      setRewardToast(null)
+    }, REWARD_TOAST_MILLISECONDS)
+  }
+
+  // Fin del regreso completo de una vuelta (video «ended» o aviso de la actividad 3D).
+  // Cada serie y repetición se cuenta una sola vez, aunque el aviso llegue repetido.
+  const completeCycle = () => {
+    const current = progressRef.current
+    if (current.phase !== 'playing' || endedEarly) return
+    const cycleKey = `${current.series}-${current.repetition}`
+    if (completedCycleKeysRef.current.has(cycleKey)) return
+    completedCycleKeysRef.current.add(cycleKey)
     setIsVideoPlaying(false)
-    const next = advanceExercisePlayback(progressRef.current, configuration)
+    const next = advanceExercisePlayback(current, configuration)
     progressRef.current = next
     setProgress(next)
+    showRewardToast()
     if (next.phase === 'complete') {
       if (cognitiveQuestionDismissalRef.current !== null) {
         window.clearTimeout(cognitiveQuestionDismissalRef.current)
@@ -290,7 +375,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
       cognitiveQuestionRef.current = null
       setCognitiveQuestion(null)
       setIsQuestionDismissing(false)
-    } else if (next.phase === 'playing') {
+    } else {
       const scheduledPrompt = cognitiveScheduleRef.current?.find(
         ({ completedRepetitions }) => completedRepetitions === next.completedRepetitions
       )
@@ -309,26 +394,68 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
     void persistProgressRef.current?.(next, next.phase === 'complete', true).catch(() => {})
   }
 
+  const handleVideoEnded = () => {
+    if (videoEndedRef.current || progressRef.current.phase !== 'playing') return
+    videoEndedRef.current = true
+    completeCycle()
+  }
 
-  if (!configuration) {
+  const handleActivityError = (message) => {
+    setPlaybackError(message)
+    setIsPaused(true)
+  }
+
+  if (!isSession) {
+    const message = preview
+      ? 'Vista previa: no crea una sesión ni modifica el historial del paciente.'
+      : 'Este ejercicio todavía no tiene parámetros configurados por tu terapeuta.'
     return (
       <div className="exercise-detail-view">
-        <button type="button" className="guest-back" onClick={onBack}>← Volver a categorías</button>
+        <button type="button" className="guest-back" onClick={onBack}>← {preview ? 'Volver a la planificación' : 'Volver a categorías'}</button>
         <section className="exercise-detail-card exercise-player-card">
-          <p className="eyebrow">EJERCICIO</p>
+          <p className="eyebrow">{preview ? 'VISTA PREVIA' : 'EJERCICIO'}</p>
           <h1>{animation.name}</h1>
-          <p className="exercise-detail-message">Este ejercicio todavía no tiene parámetros configurados por tu terapeuta.</p>
-          <div className="exercise-preview-wrap">
-            <video
-              className="exercise-preview-video"
-              src={animation.videoSrc}
-              controls
-              playsInline
-              preload="metadata"
-              aria-label={`Vista previa de ${animation.name}`}
-              onError={() => setPlaybackError('No se pudo cargar el video. Verificá que el archivo MP4 esté en public/videos/ejercicios/.')}
-            />
-          </div>
+          {activity && <p className="exercise-activity-title">{activity.title}</p>}
+          <p className="exercise-detail-message">{message}</p>
+          {activity ? (
+            <>
+              <div className="exercise-player-video-wrap exercise-activity-wrap">
+                <Suspense fallback={<p className="exercise-activity-loading" role="status">Cargando la animación…</p>}>
+                  <ActivityStage
+                    load={activity.load}
+                    mode="preview"
+                    running={isActivityReady && !isPaused}
+                    speedRate={speedRate}
+                    ariaLabel={`Vista previa de ${animation.name}: ${activity.title}`}
+                    onReady={() => setIsActivityReady(true)}
+                    onPrompt={setActivityPrompt}
+                    onError={handleActivityError}
+                  />
+                </Suspense>
+              </div>
+              <p className="exercise-activity-prompt" aria-live="polite">
+                {!isActivityReady ? 'Preparando la animación…' : isPaused ? 'Vista previa en pausa' : activityPrompt || ' '}
+              </p>
+              <div className="exercise-player-actions">
+                <button type="button" className="primary-button" onClick={() => setIsPaused((value) => !value)} disabled={!isActivityReady}>
+                  {isPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                  {isPaused ? 'Reanudar' : 'Pausar'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="exercise-preview-wrap">
+              <video
+                className="exercise-preview-video"
+                src={animation.videoSrc}
+                controls
+                playsInline
+                preload="metadata"
+                aria-label={`Vista previa de ${animation.name}`}
+                onError={() => setPlaybackError('No se pudo cargar el video. Verificá que el archivo MP4 esté en public/videos/ejercicios/.')}
+              />
+            </div>
+          )}
           {playbackError && <p className="form-message error-message" role="alert">{playbackError}</p>}
         </section>
       </div>
@@ -337,6 +464,23 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
 
   const totalRepetitions = configuration.repetitions * configuration.series
   const progressPercent = Math.round(progress.completedRepetitions / totalRepetitions * 100)
+  const isFinished = progress.phase === 'complete' || endedEarly
+  const isWaiting = progress.phase === 'rest' || progress.phase === 'interval'
+  const waitSeconds = Math.ceil(progress.remainingSeconds)
+  const activityRunning = isActivityReady && Boolean(sessionId) && progress.phase === 'playing' && !isPaused && !endedEarly
+  const activityStatus = !isActivityReady
+    ? 'Preparando la animación…'
+    : progress.phase === 'complete'
+      ? activity?.completeTitle
+      : endedEarly
+        ? activity?.endedTitle
+        : isPaused
+          ? 'Descansá. Retomá cuando quieras'
+          : progress.phase === 'rest'
+            ? `Descansá un momento · La serie ${progress.series + 1} de ${configuration.series} empieza sola en ${waitSeconds} s`
+            : progress.phase === 'interval'
+              ? `${activity?.intervalPrompt} · La próxima repetición empieza en ${waitSeconds} s`
+              : activityPrompt || activity?.intervalPrompt || ' '
 
   return (
     <div className="exercise-detail-view exercise-player-view">
@@ -344,43 +488,74 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
       <section className="exercise-detail-card exercise-player-card" aria-labelledby="exercise-player-title">
         <p className="eyebrow">EJERCICIO ASIGNADO</p>
         <h1 id="exercise-player-title">{animation.name}</h1>
-        <div className="exercise-player-video-wrap">
-          {progress.phase === 'rest' && (
-            <div className="exercise-rest-overlay" role="status" aria-live="polite">
-              <p>Descanso entre series</p>
-              <strong>{progress.remainingSeconds}</strong>
-              <span>segundos</span>
+        {activity && <p className="exercise-activity-title">{activity.title}</p>}
+        {activity ? (
+          <>
+            <div className="exercise-player-video-wrap exercise-activity-wrap">
+              <Suspense fallback={<p className="exercise-activity-loading" role="status">Cargando la animación…</p>}>
+                <ActivityStage
+                  load={activity.load}
+                  mode="session"
+                  cycleKey={`${progress.series}-${progress.repetition}`}
+                  running={activityRunning}
+                  speedRate={speedRate}
+                  totalCycles={totalRepetitions}
+                  ariaLabel={`${animation.name}: ${activity.title}`}
+                  onReady={({ cycleSeconds }) => {
+                    initializeCognitiveSchedule(cycleSeconds)
+                    setIsActivityReady(true)
+                  }}
+                  onPrompt={setActivityPrompt}
+                  onPlayingChange={handleActivityPlayingChange}
+                  onCycleComplete={completeCycle}
+                  onError={handleActivityError}
+                />
+              </Suspense>
+              {rewardToast && <p key={rewardToast.id} className="exercise-reward-toast" role="status">{rewardToast.text}</p>}
             </div>
-          )}
-          {progress.phase === 'complete' ? (
-            <div className="exercise-complete-state" role="status">
-              <CheckCircle2 aria-hidden="true" />
-              <h2>¡Ejercicio completado!</h2>
-              <p>Completaste las {configuration.series} series.</p>
-            </div>
-          ) : (
-            <video
-              key={`${progress.series}-${progress.repetition}`}
-              ref={videoRef}
-              className={progress.phase === 'rest' ? 'exercise-player-video is-resting' : 'exercise-player-video'}
-              src={animation.videoSrc}
-              muted
-              playsInline
-              preload="auto"
-              onLoadedMetadata={initializeCognitiveSchedule}
-              onPlay={handleVideoPlay}
-              onPlaying={handleVideoPlaying}
-              onPause={handleVideoPause}
-              onWaiting={handleVideoWaiting}
-              onEnded={handleVideoEnded}
-              onError={() => {
-                setPlaybackError('No se pudo cargar el video. Verificá que el archivo MP4 esté en public/videos/ejercicios/.')
-                setIsPaused(true)
-              }}
-              aria-label={`Video de ${animation.name}`}
-            />
-          )}
-        </div>
+            <p className={isWaiting || isPaused ? 'exercise-activity-prompt is-waiting' : 'exercise-activity-prompt'} aria-live="polite">
+              {activityStatus}
+            </p>
+          </>
+        ) : (
+          <div className="exercise-player-video-wrap">
+            {isWaiting && (
+              <div className="exercise-rest-overlay" role="status" aria-live="polite">
+                <p>{progress.phase === 'rest' ? 'Descanso entre series' : 'Próxima repetición'}</p>
+                <strong>{waitSeconds}</strong>
+                <span>segundos</span>
+              </div>
+            )}
+            {progress.phase === 'complete' ? (
+              <div className="exercise-complete-state" role="status">
+                <CheckCircle2 aria-hidden="true" />
+                <h2>¡Ejercicio completado!</h2>
+                <p>Completaste las {configuration.series} series.</p>
+              </div>
+            ) : (
+              <video
+                key={`${progress.series}-${progress.repetition}`}
+                ref={videoRef}
+                className={progress.phase === 'rest' ? 'exercise-player-video is-resting' : 'exercise-player-video'}
+                src={animation.videoSrc}
+                muted
+                playsInline
+                preload="auto"
+                onLoadedMetadata={(event) => initializeCognitiveSchedule(event.currentTarget.duration)}
+                onPlay={handleVideoPlay}
+                onPlaying={handleVideoPlaying}
+                onPause={handleVideoPause}
+                onWaiting={handleVideoWaiting}
+                onEnded={handleVideoEnded}
+                onError={() => {
+                  setPlaybackError('No se pudo cargar el video. Verificá que el archivo MP4 esté en public/videos/ejercicios/.')
+                  setIsPaused(true)
+                }}
+                aria-label={`Video de ${animation.name}`}
+              />
+            )}
+          </div>
+        )}
 
         {cognitiveQuestion && progress.phase === 'playing' && !isPaused && isVideoPlaying && (
           <aside
@@ -398,6 +573,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
           <div className="exercise-player-counters" aria-live="polite">
             <strong>Serie {progress.series} de {configuration.series}</strong>
             <strong>Repetición {progress.repetition} de {configuration.repetitions}</strong>
+            {activity?.rewardText && <strong>{activity.rewardText(progress.completedRepetitions)}</strong>}
           </div>
           <div
             className="exercise-progress-track"
@@ -413,8 +589,11 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
         </div>
 
         {playbackError && <p className="form-message error-message" role="alert">{playbackError}</p>}
+        {isFinished && sessionId && (
+          <PatientReportCard maxRepetitions={totalRepetitions} onSubmit={submitPatientReport} />
+        )}
         <div className="exercise-player-actions">
-          {progress.phase !== 'complete' && (
+          {!isFinished && (
             <button type="button" className="primary-button" onClick={isPaused ? resume : pause} disabled={!sessionId}>
               {isPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
               {isPaused ? 'Reanudar' : 'Pausar'}
@@ -422,7 +601,7 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
           )}
           <button type="button" className="exercise-finish-button" onClick={finishExercise} disabled={isSessionLoading}>
             <Square aria-hidden="true" />
-            {progress.phase === 'complete' ? 'Volver a mis ejercicios' : 'Finalizar ejercicio'}
+            {isFinished ? 'Volver a mis ejercicios' : 'Finalizar ejercicio'}
           </button>
         </div>
         {isSessionLoading && <p className="exercise-session-status" role="status">Preparando el registro de la sesión…</p>}
@@ -436,5 +615,68 @@ export default function ExercisePlayer({ exercise, configuration, onBack, onFini
         </aside>
       </section>
     </div>
+  )
+}
+
+// Pregunta opcional al terminar. Se guarda aparte de lo que mostró la guía: la terapeuta
+// ve los dos valores y decide después.
+function PatientReportCard({ maxRepetitions, onSubmit }) {
+  const [status, setStatus] = useState('idle')
+  const [count, setCount] = useState('')
+  const [error, setError] = useState('')
+
+  const send = async (answer, repetitions = null) => {
+    setError('')
+    setStatus('sending')
+    try {
+      await onSubmit(answer, repetitions)
+      setStatus(answer === 'omitido' ? 'skipped' : 'sent')
+    } catch (requestError) {
+      setError(requestError.message)
+      setStatus(answer === 'parte' ? 'parte' : 'idle')
+    }
+  }
+
+  if (status === 'skipped') {
+    return <p className="patient-report-thanks" role="status">Listo. Podés volver a tus ejercicios cuando quieras.</p>
+  }
+  if (status === 'sent') {
+    return <p className="patient-report-thanks" role="status">Gracias. Tu terapeuta va a ver tu respuesta.</p>
+  }
+  const sending = status === 'sending'
+  return (
+    <section className="patient-report-card" aria-labelledby="patient-report-title">
+      <h2 id="patient-report-title">¿Pudiste hacer el ejercicio?</h2>
+      <p>Es opcional. Tu respuesta se guarda aparte de lo que mostró la guía.</p>
+      <div className="patient-report-options">
+        <button type="button" onClick={() => send('todo')} disabled={sending}>Sí, todo</button>
+        <button type="button" onClick={() => setStatus('parte')} disabled={sending} aria-pressed={status === 'parte'}>Hice una parte</button>
+        <button type="button" onClick={() => send('nada')} disabled={sending}>No lo hice</button>
+        <button type="button" onClick={() => send('omitido')} disabled={sending}>Omitir</button>
+      </div>
+      {status === 'parte' && (
+        <form
+          className="patient-report-count"
+          onSubmit={(event) => {
+            event.preventDefault()
+            send('parte', count === '' ? null : Number(count))
+          }}
+        >
+          <label>
+            ¿Cuántas repeticiones hiciste? (si querés contarlo)
+            <input
+              type="number"
+              min="0"
+              max={maxRepetitions}
+              step="1"
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+            />
+          </label>
+          <button type="submit" className="primary-button">Enviar</button>
+        </form>
+      )}
+      {error && <p className="form-message error-message" role="alert">{error}</p>}
+    </section>
   )
 }

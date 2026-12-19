@@ -69,6 +69,16 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
       completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1))
     );
 
+    CREATE TABLE IF NOT EXISTS session_reviews (
+      id TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL REFERENCES session_records(id) ON DELETE CASCADE,
+      therapist_id TEXT NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL CHECK (status IN ('realizado', 'parcial', 'no_realizado')),
+      repetitions INTEGER CHECK (repetitions IS NULL OR repetitions >= 0),
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS appointments (
       id TEXT PRIMARY KEY,
       therapist_id TEXT NOT NULL REFERENCES users(id),
@@ -95,6 +105,7 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     CREATE INDEX IF NOT EXISTS plans_patient_idx ON plans(patient_id);
     CREATE INDEX IF NOT EXISTS plan_exercises_id_idx ON plan_exercises(exercise_id);
     CREATE INDEX IF NOT EXISTS session_records_patient_idx ON session_records(patient_id);
+    CREATE INDEX IF NOT EXISTS session_reviews_session_idx ON session_reviews(session_id, created_at);
     CREATE INDEX IF NOT EXISTS appointments_therapist_date_idx ON appointments(therapist_id, appointment_date, start_time);
     CREATE INDEX IF NOT EXISTS appointments_patient_idx ON appointments(patient_id);
   `)
@@ -112,6 +123,7 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     ['cognitive_enabled', 'INTEGER NOT NULL DEFAULT 0'],
     ['cognitive_intensity', 'TEXT'],
     ['cognitive_categories', 'TEXT'],
+    ['interval_seconds', 'REAL'],
   ]) {
     if (!planExerciseColumns.has(name)) {
       db.exec(`ALTER TABLE plan_exercises ADD COLUMN ${name} ${type}`)
@@ -127,6 +139,9 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     ['series_completed', 'INTEGER NOT NULL DEFAULT 0'],
     ['activity_seconds', 'INTEGER NOT NULL DEFAULT 0'],
     ['completed', 'INTEGER NOT NULL DEFAULT 0'],
+    ['patient_answer', 'TEXT'],
+    ['patient_reported_repetitions', 'INTEGER'],
+    ['patient_answered_at', 'TEXT'],
   ]) {
     if (!sessionRecordColumns.has(name)) {
       db.exec(`ALTER TABLE session_records ADD COLUMN ${name} ${definition}`)

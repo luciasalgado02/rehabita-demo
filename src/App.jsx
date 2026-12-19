@@ -7,6 +7,8 @@ import ExercisePlayer from './ExercisePlayer'
 import DatePicker from './DatePicker'
 import { exerciseAnimations } from './exerciseAnimations'
 import TherapistAgenda from './TherapistAgenda'
+import SessionReview from './SessionReview'
+import { formatConfigurationSummary } from './exerciseConfigurationSummary'
 import { exerciseCategories } from '../shared/exercises'
 import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation'
 import {
@@ -432,6 +434,7 @@ function TherapistWorkspace({ onLogout }) {
   const [planFlow, setPlanFlow] = useState('choose')
   const [planSaveMessage, setPlanSaveMessage] = useState('')
   const [openCategory, setOpenCategory] = useState(null)
+  const [previewExercise, setPreviewExercise] = useState(null)
 
   const selectPlanPatientId = (patientId) => {
     planPatientIdRef.current = patientId
@@ -894,7 +897,7 @@ function TherapistWorkspace({ onLogout }) {
                                     <li key={exerciseId}>
                                       <strong>{exerciseAnimations[exerciseId]?.name || exercise.name}</strong>
                                       <span>{configuration
-                                        ? `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed} · Descanso ${configuration.restSeconds} s`
+                                        ? formatConfigurationSummary(configuration)
                                         : 'Sin configuración de parámetros'}</span>
                                     </li>
                                   )
@@ -932,6 +935,7 @@ function TherapistWorkspace({ onLogout }) {
                         exerciseConfigurations={exerciseConfigurations}
                         onToggleExercise={toggleExercise}
                         onConfigureExercise={setConfiguringExercise}
+                        onPreviewExercise={setPreviewExercise}
                         disabled={isSaving}
                       />
                     </div>
@@ -1030,9 +1034,19 @@ function TherapistWorkspace({ onLogout }) {
                                       {sessions.map((session) => (
                                         <li key={session.id}>
                                           <strong>{formatExerciseSessionDate(session.activityDate)}</strong>
-                                          <span>Repeticiones realizadas: {session.completedRepetitions} de {session.configuredRepetitions}.</span>
+                                          <span>Repeticiones que mostró la guía: {session.completedRepetitions} de {session.configuredRepetitions * session.configuredSeries}.</span>
                                           <span>Series completadas: {session.completedSeries} de {session.configuredSeries}.</span>
                                           <span>Tiempo de actividad: {formatActivityDuration(session.activeSeconds)}.</span>
+                                          <SessionReview
+                                            patientId={patientProgress.patient.id}
+                                            session={session}
+                                            onReviewSaved={(sessionId, review) => setPatientProgress((current) => ({
+                                              ...current,
+                                              sessions: current.sessions.map((item) => item.id === sessionId
+                                                ? { ...item, reviews: [review, ...item.reviews] }
+                                                : item),
+                                            }))}
+                                          />
                                         </li>
                                       ))}
                                     </ul>
@@ -1088,6 +1102,19 @@ function TherapistWorkspace({ onLogout }) {
           onCancel={() => { if (!isDeleting) setDeleteConfirmationPatient(null) }}
           onConfirm={deletePatient}
         />
+      )}
+      {previewExercise && (
+        <div className="modal-backdrop therapist-preview-backdrop">
+          <div className="therapist-preview-modal" role="dialog" aria-modal="true" aria-label={`Vista previa de ${previewExercise.name}`}>
+            <ExercisePlayer
+              exercise={previewExercise}
+              configuration={exerciseConfigurations[previewExercise.id] || null}
+              preview
+              onBack={() => setPreviewExercise(null)}
+              onFinish={() => setPreviewExercise(null)}
+            />
+          </div>
+        </div>
       )}
       {configuringExercise && (
         <ExerciseConfigurationModal
@@ -1147,6 +1174,7 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     series: configuration?.series?.toString() || '',
     speed: configuration?.speed || '',
     restSeconds: configuration?.restSeconds?.toString() || '',
+    intervalSeconds: configuration?.intervalSeconds?.toString() || '0',
     cognitiveStimulation: configuration?.cognitiveStimulation || {
       enabled: false,
       intensity: 'media',
@@ -1176,6 +1204,7 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
         series: Number(form.series),
         speed: form.speed,
         restSeconds: Number(form.restSeconds),
+        intervalSeconds: Number(form.intervalSeconds || 0),
         cognitiveStimulation: form.cognitiveStimulation,
       })
     } catch (requestError) {
@@ -1241,6 +1270,18 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
               <option value="media">Media</option>
               <option value="rápida">Rápida</option>
             </select>
+          </label>
+          <label>
+            Intervalo entre repeticiones (segundos)
+            <input
+              type="number"
+              min="0"
+              max="60"
+              step="0.5"
+              required
+              value={form.intervalSeconds}
+              onChange={(event) => setForm((current) => ({ ...current, intervalSeconds: event.target.value }))}
+            />
           </label>
           <label>
             Descanso entre series (segundos)

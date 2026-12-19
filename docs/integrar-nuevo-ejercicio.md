@@ -1,0 +1,119 @@
+# Cómo integrar la actividad 3D de un ejercicio nuevo
+
+Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa) y el muelle (extensión). Seguila igual para el próximo, por ejemplo el puente de colores, cuando exista su prototipo.
+
+## La regla principal
+
+**`ExercisePlayer` es el único que maneja la sesión.** Cuenta vueltas, mide intervalos y descansos, decide el final y guarda (con `src/exercisePlayback.js`).
+
+La actividad no cuenta, no espera y no guarda. Hace solo esto:
+
+- dibuja **una** vuelta;
+- avisa cuando termina el regreso completo;
+- muestra la recompensa que le indican.
+
+Del prototipo no se trae nada de esto: la pantalla de inicio, los usuarios, los registros, la navegación propia, el bucle de rutina (`routine.js`, `guide-loop.js`), los paneles de terapeuta ni el sonido.
+
+## 1. Copiar la actividad
+
+Creá `src/activities/<actividad>/` y copiá ahí, del prototipo:
+
+- la escena (`scene.js`);
+- el personaje (`character.js`);
+- las poses y los tiempos (`clips.js` y `poses.js`, o `gesture.js`);
+- `reference-data.js`;
+- el `.glb`.
+
+Después ajustá esto:
+
+- **Imports.** Cambiá `../vendor/three.module.min.js` por `three`, y `../vendor/addons/loaders/GLTFLoader.js` por `three/addons/loaders/GLTFLoader.js`. Para `motion.js` y `easing.js`, usá los de `src/activities/shared/` si son iguales. Comparalos con `diff` antes de reutilizarlos.
+- **Personaje.** Pasá la URL del personaje por parámetro, con `createStage(canvas, { characterUrl })`. En el `index.js`, importá el modelo con `import characterUrl from './personaje.glb?url'`.
+- **Liberar recursos.** Agregá `dispose()` a la escena. Tiene que quitar el `resize` de `window` y llamar a `disposeThree(scene, renderer)` de `../shared/disposeThree.js`. Si el modelo termina de cargar después de salir, liberalo con `disposeObject`.
+- **Grupos que se rearman.** Si la escena rearma grupos (flores, faroles, globos), liberá lo anterior con `disposeObject` antes de borrarlo.
+- **Lógica pura aparte.** Lo que no usa Three.js (tiempos, rangos, consignas) va en archivos que no importen el `.glb`, así se puede probar con `node --test`.
+
+## 2. Escribir el adaptador
+
+Creá `src/activities/<actividad>/index.js` con dos exportaciones: `cycleSeconds` y `createActivity(canvas, { reducedMotion })`.
+
+`createActivity` devuelve un objeto con estos campos:
+
+| Campo | Qué hace |
+|---|---|
+| `stage` | La escena. Necesita `update(dt, args)` y `dispose()`. |
+| `ready` | Promesa que se cumple cuando el personaje está listo. |
+| `cycleSeconds` | Duración de una vuelta a velocidad 1×. |
+| `frameAt(t)` | Devuelve `{ args, prompt, level }` para el instante `t` de la vuelta. `level` va de 0 (reposo) a 1 (final del recorrido). |
+| `restFrame()` | Los `args` de la pose de reposo. |
+| `relaxFrame(level, elapsed)` | Los `args` para volver al reposo si se interrumpe la vuelta. |
+| `prepare({ totalCycles })` | Arma una recompensa por vuelta asignada. Solo se llama en una sesión real. |
+| `reward(index)` | Muestra la recompensa número `index`. Se llama una vez por vuelta contada. |
+| `setReducedMotion(v)`, `resize()` | Se pasan directo a la escena. |
+
+Usá como modelo:
+
+- `valle/index.js`: el caso más simple.
+- `jardin/activity.js`: un escenario compartido por dos ejercicios, con un adaptador por bloque.
+- `muelle/index.js`: una actividad de generación anterior, que mueve los huesos cuadro a cuadro.
+
+## 3. Registrar el ejercicio
+
+En `src/exerciseAnimations.js`, agregá la entrada con el **mismo id** que tiene el ejercicio en `shared/exercises.js`:
+
+```js
+'<id-del-ejercicio>': {
+  name: 'Nombre visible del ejercicio',
+  speedRates,
+  activity: {
+    load: () => import('./activities/<actividad>/index.js'),
+    title: 'Nombre de la actividad',
+    intervalPrompt: 'Dejá los brazos a los costados',
+    completeTitle: '¡Mirá cómo quedó …!',
+    endedTitle: 'Guardamos tu recorrido. Podés descansar',
+    rewardToast: '¡…!',
+    rewardText: (count) => `${count} ${count === 1 ? '…' : '…'}`,
+  },
+},
+```
+
+Con eso ya funcionan la vista previa de la terapeuta, el reproductor del paciente y el progreso. No hace falta tocar `App.jsx` ni el servidor.
+
+## 4. Cómo llega la configuración
+
+La terapeuta asigna el ejercicio y define repeticiones, series, velocidad, intervalo y descanso. El paciente recibe esos valores en `configuration`.
+
+- `ExercisePlayer` aplica la velocidad **una sola vez**, al reloj del motor (`guideDriver.js`). La actividad no tiene que multiplicar por la velocidad.
+- Los intervalos y descansos corren en segundos reales en `ExercisePlayer`. La actividad no los ve.
+
+La amplitud y la permanencia de los prototipos **no** existen en el plan de Rehabita. Las actividades usan los valores de referencia de cada video. Para hacerlas configurables:
+
+1. Agregá columnas a `plan_exercises`, en `server/db.js` y en una migración de Supabase nueva.
+2. Validalas en `isValidExerciseConfiguration`.
+3. Mostralas en `ExerciseConfigurationModal`.
+4. Pasalas a `createActivity`.
+
+## 5. Pruebas para repetir
+
+1. `npm test`, `npm run lint` y `npm run build`.
+2. En `src/activities/activities.test.js`, sumá la vuelta nueva: tiene que empezar y terminar en reposo, durar lo que dura el video de referencia y llegar al final del recorrido.
+3. En el navegador, con una base de desarrollo aparte:
+
+   ```sh
+   DATABASE_PATH=.data/integracion-dev.sqlite npm run dev
+   ```
+
+   Usá siempre datos ficticios. Después probá:
+
+   - **Vista previa** de la terapeuta: anima en bucle y no crea sesión. En la pestaña de red no aparece ningún `POST /api/patient/exercise-sessions`.
+   - **2 series × 3 repeticiones, velocidad lenta, intervalo 2 s, descanso 15 s:** 6 vueltas, 6 recompensas y 1 descanso, sin descanso al final. La duración es S·R·T/v + S·(R−1)·I + (S−1)·D.
+   - **1 × 1:** termina en el primer regreso.
+   - **Otra velocidad:** cambia la duración, no el conteo.
+   - **Pausar a mitad de vuelta:** no suma, y al retomar la vuelta empieza de nuevo. Pasar a segundo plano pausa solo.
+   - **Salir antes:** se guardan las vueltas terminadas, no la que quedó a medias. Reabrir empieza en 0.
+   - **Respuesta del paciente:** «Hice una parte» con un número distinto del que mostró la guía. La terapeuta ve los dos y la revisión queda pendiente hasta que la guarda. Recargar no cambia nada.
+   - **Pantallas:** en celular (375 px), tablet (768 px) y escritorio, las consignas y los botones quedan debajo de la escena y no tapan brazos ni manos.
+   - **Personaje:** se ve desde el ángulo que muestra el movimiento. Por ejemplo, el jardín A se ve de espaldas porque las manos van a la espalda.
+
+## Pendiente conocido
+
+La actividad 04, «El puente de colores», no tiene prototipo ejecutable. Cuando exista, se integra con estos mismos pasos.

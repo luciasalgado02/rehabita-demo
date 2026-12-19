@@ -5,6 +5,7 @@ import { PersistentSessionStore } from './session-store.js'
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
 import { exercisesById } from '../shared/exercises.js'
 import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation.js'
+import { isValidIntervalSeconds, isValidPatientReport, isValidSessionReview } from '../shared/session-report.js'
 import {
   getArgentinaDateTime,
   isAppointmentStartInPast,
@@ -93,7 +94,8 @@ function isValidExerciseConfiguration(body) {
     body && Number.isInteger(body.repetitions) && body.repetitions >= 1 && body.repetitions <= 1000 &&
     Number.isInteger(body.series) && body.series >= 1 && body.series <= 100 &&
     typeof body.speed === 'string' && EXERCISE_SPEEDS.has(body.speed) &&
-    Number.isInteger(body.restSeconds) && body.restSeconds >= 0 && body.restSeconds <= 3600
+    Number.isInteger(body.restSeconds) && body.restSeconds >= 0 && body.restSeconds <= 3600 &&
+    isValidIntervalSeconds(body.intervalSeconds)
 }
 
 function getExerciseConfiguration(row) {
@@ -102,6 +104,7 @@ function getExerciseConfiguration(row) {
     series: row.series,
     speed: row.speed,
     restSeconds: row.restSeconds,
+    intervalSeconds: Number(row.intervalSeconds ?? 0),
     cognitiveStimulation: {
       enabled: row.cognitiveEnabled === true || row.cognitiveEnabled === 1,
       intensity: row.cognitiveIntensity || 'media',
@@ -282,7 +285,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     return query.all(`
       SELECT exercise_id AS exerciseId, repetitions, series, speed,
         rest_seconds AS restSeconds, cognitive_enabled AS cognitiveEnabled,
-        cognitive_intensity AS cognitiveIntensity, cognitive_categories AS cognitiveCategories
+        cognitive_intensity AS cognitiveIntensity, cognitive_categories AS cognitiveCategories,
+        interval_seconds AS intervalSeconds
       FROM plan_exercises
       WHERE plan_id = ?
       ORDER BY exercise_id
@@ -303,8 +307,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       await tx.run(`
         INSERT INTO plan_exercises
           (plan_id, exercise_id, repetitions, series, speed, rest_seconds,
-            cognitive_enabled, cognitive_intensity, cognitive_categories)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cognitive_enabled, cognitive_intensity, cognitive_categories, interval_seconds)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         planId,
         exercise.exerciseId,
@@ -315,6 +319,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         cognitiveStimulation?.enabled ? 1 : 0,
         cognitiveStimulation?.intensity ?? 'media',
         JSON.stringify(cognitiveStimulation?.categories ?? [...COGNITIVE_CATEGORY_IDS]),
+        configuration ? configuration.intervalSeconds ?? 0 : null,
       ])
     }
     const plan = await tx.get(
@@ -346,7 +351,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         plan_exercises.rest_seconds AS restSeconds,
         plan_exercises.cognitive_enabled AS cognitiveEnabled,
         plan_exercises.cognitive_intensity AS cognitiveIntensity,
-        plan_exercises.cognitive_categories AS cognitiveCategories
+        plan_exercises.cognitive_categories AS cognitiveCategories,
+        plan_exercises.interval_seconds AS intervalSeconds
       FROM plan_exercises
       JOIN plans ON plans.id = plan_exercises.plan_id
       WHERE plans.id = (
@@ -717,7 +723,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         plan_exercises.rest_seconds AS restSeconds,
         plan_exercises.cognitive_enabled AS cognitiveEnabled,
         plan_exercises.cognitive_intensity AS cognitiveIntensity,
-        plan_exercises.cognitive_categories AS cognitiveCategories
+        plan_exercises.cognitive_categories AS cognitiveCategories,
+        plan_exercises.interval_seconds AS intervalSeconds
       FROM plans
       LEFT JOIN plan_exercises ON plan_exercises.plan_id = plans.id
       WHERE plans.patient_id = ? AND plans.therapist_id = ?
@@ -848,7 +855,7 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
           : row.repetitions === null ? null : getExerciseConfiguration(row),
       }))
       await createPlanVersion(tx, patient.id, req.user.id, exercises)
-      return { configuration: { exerciseId: req.params.exerciseId, ...req.body } }
+      return { configuration: { exerciseId: req.params.exerciseId, ...req.body, intervalSeconds: req.body.intervalSeconds ?? 0 } }
     })
     if (result.error === 'patient-not-found') {
       res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
@@ -874,16 +881,72 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         started_at AS startedAt, repetitions_completed AS completedRepetitions,
         configured_repetitions AS configuredRepetitions,
         series_completed AS completedSeries, configured_series AS configuredSeries,
-        activity_seconds AS activeSeconds, completed
+        activity_seconds AS activeSeconds, completed, ended_at AS endedAt,
+        patient_answer AS patientAnswer, patient_reported_repetitions AS patientReportedRepetitions
       FROM session_records
       WHERE patient_id = ? AND exercise_id IS NOT NULL
       ORDER BY started_at DESC, id DESC
     `, [patient.id])
+    const reviews = await db.all(`
+      SELECT session_reviews.id, session_reviews.session_id AS sessionId, session_reviews.status,
+        session_reviews.repetitions, session_reviews.note, session_reviews.created_at AS createdAt
+      FROM session_reviews
+      JOIN session_records ON session_records.id = session_reviews.session_id
+      WHERE session_records.patient_id = ?
+      ORDER BY session_reviews.created_at DESC, session_reviews.id DESC
+    `, [patient.id])
+    const reviewsBySession = new Map()
+    for (const review of reviews) {
+      if (!reviewsBySession.has(review.sessionId)) reviewsBySession.set(review.sessionId, [])
+      reviewsBySession.get(review.sessionId).push({
+        id: review.id, status: review.status, repetitions: review.repetitions, note: review.note, createdAt: review.createdAt,
+      })
+    }
     res.json({
       patient: { id: patient.id, firstName: patient.firstName, lastName: patient.lastName },
       exerciseIds,
-      sessions: sessions.map((session) => ({ ...session, completed: Boolean(session.completed) })),
+      sessions: sessions.map((session) => ({
+        ...session,
+        completed: Boolean(session.completed),
+        reviews: reviewsBySession.get(session.id) ?? [],
+      })),
     })
+  })
+
+  // Revisión profesional de una sesión. Cada decisión se agrega al historial; los datos de la
+  // guía y la respuesta del paciente no se modifican.
+  app.post('/api/therapist/patients/:patientId/exercise-sessions/:sessionId/reviews', requireCsrf, requireRole('therapist'), async (req, res) => {
+    const patient = await getTherapistPatient(req.params.patientId, req.user.id)
+    if (!patient) {
+      res.status(404).json({ error: 'No se encontró el paciente solicitado.' })
+      return
+    }
+    const sessionRecord = await db.get(`
+      SELECT id, configured_repetitions AS configuredRepetitions, configured_series AS configuredSeries
+      FROM session_records
+      WHERE id = ? AND patient_id = ? AND exercise_id IS NOT NULL
+    `, [req.params.sessionId, patient.id])
+    if (!sessionRecord) {
+      res.status(404).json({ error: 'No se encontró la sesión de ejercicio.' })
+      return
+    }
+    const maxRepetitions = sessionRecord.configuredRepetitions * sessionRecord.configuredSeries
+    if (!isValidSessionReview(req.body, maxRepetitions)) {
+      res.status(400).json({ error: 'Revisá la decisión, la cantidad y la observación.' })
+      return
+    }
+    const review = {
+      id: randomUUID(),
+      status: req.body.status,
+      repetitions: req.body.repetitions ?? null,
+      note: (req.body.note ?? '').trim(),
+      createdAt: new Date().toISOString(),
+    }
+    await db.run(`
+      INSERT INTO session_reviews (id, session_id, therapist_id, status, repetitions, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `, [review.id, sessionRecord.id, req.user.id, review.status, review.repetitions, review.note, review.createdAt])
+    res.status(201).json({ review })
   })
 
   app.post('/api/therapist/patients', requireCsrf, requireRole('therapist'), async (req, res, next) => {
@@ -1167,6 +1230,43 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
     res.json({ session: result })
   })
 
+  app.put('/api/patient/exercise-sessions/:sessionId/report', requireCsrf, requireRole('patient'), async (req, res) => {
+    const patient = await db.get('SELECT id FROM patients WHERE user_id = ?', [req.user.id])
+    if (!patient) {
+      res.status(404).json({ error: 'No se encontró la ficha asociada a esta cuenta.' })
+      return
+    }
+    const sessionRecord = await db.get(`
+      SELECT id, ended_at AS endedAt, patient_answer AS patientAnswer,
+        configured_repetitions AS configuredRepetitions, configured_series AS configuredSeries
+      FROM session_records
+      WHERE id = ? AND patient_id = ? AND exercise_id IS NOT NULL
+    `, [req.params.sessionId, patient.id])
+    if (!sessionRecord) {
+      res.status(404).json({ error: 'No se encontró la sesión de ejercicio.' })
+      return
+    }
+    if (!isValidPatientReport(req.body, sessionRecord.configuredRepetitions * sessionRecord.configuredSeries)) {
+      res.status(400).json({ error: 'Revisá tu respuesta.' })
+      return
+    }
+    if (!sessionRecord.endedAt) {
+      res.status(409).json({ error: 'Podés responder cuando termine la sesión.' })
+      return
+    }
+    const answeredAt = new Date().toISOString()
+    const result = await db.run(`
+      UPDATE session_records
+      SET patient_answer = ?, patient_reported_repetitions = ?, patient_answered_at = ?
+      WHERE id = ? AND patient_id = ? AND patient_answer IS NULL
+    `, [req.body.answer, req.body.repetitions ?? null, answeredAt, sessionRecord.id, patient.id])
+    if (!result.changes) {
+      res.status(409).json({ error: 'Esta sesión ya tiene una respuesta guardada.' })
+      return
+    }
+    res.json({ report: { answer: req.body.answer, repetitions: req.body.repetitions ?? null, answeredAt } })
+  })
+
   app.use('/api', (req, res) => {
     res.status(404).json({ error: 'La operación solicitada no está disponible.' })
   })
@@ -1184,6 +1284,16 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       ['GET', 'POST'].includes(req.method)
     if (patientEndpointFailure) {
       console.error('Patient API request failed:', JSON.stringify(safeDatabaseErrorMetadata(error, req)))
+    }
+    const activityMigrationMissing =
+      ['42703', '42P01'].includes(error?.code) && /interval_seconds|patient_answer|patient_reported_repetitions|session_reviews/i.test(error.message || '') ||
+      error?.code === 'SQLITE_ERROR' && /interval_seconds|patient_answer|session_reviews/i.test(error.message || '')
+    if (activityMigrationMissing) {
+      console.error('Activity integration database migration is missing: 20261219120000_activity_integration.sql')
+      res.status(503).json({
+        error: 'Esta función todavía no está habilitada en la base de datos. Aplicá la migración 20261219120000_activity_integration.sql en Supabase e intentá nuevamente.',
+      })
+      return
     }
     const appointmentsTableMissing =
       (error?.code === '42P01' && /appointments/i.test(error.message || '')) ||

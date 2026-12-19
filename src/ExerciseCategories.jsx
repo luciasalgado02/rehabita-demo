@@ -1,6 +1,8 @@
 import { canGuestAccessExercise } from './exerciseAccess'
 import { exerciseCategories } from '../shared/exercises'
-import { CheckCircle2, Settings2 } from 'lucide-react'
+import { CheckCircle2, Eye, Settings2 } from 'lucide-react'
+import { exerciseAnimations } from './exerciseAnimations'
+import { formatConfigurationSummary } from './exerciseConfigurationSummary'
 
 export default function ExerciseCategories({
   mode = 'guest',
@@ -12,6 +14,7 @@ export default function ExerciseCategories({
   onSelectExercise,
   onToggleExercise,
   onConfigureExercise,
+  onPreviewExercise,
   disabled = false,
 }) {
   return (
@@ -64,9 +67,7 @@ export default function ExerciseCategories({
                         !isAvailable ? 'restricted' : '',
                       ].filter(Boolean).join(' ')
                       const configuration = exerciseConfigurations[item.id]
-                      const configurationSummary = configuration
-                        ? `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed} · Descanso ${configuration.restSeconds} s${configuration.cognitiveStimulation?.enabled ? ' · Estimulación cognitiva activa' : ''}`
-                        : ''
+                      const configurationSummary = formatConfigurationSummary(configuration, { includeCognitive: true })
 
                       return (
                         <li key={item.id} className={mode === 'selection' ? 'exercise-entry configurable' : 'exercise-entry'}>
@@ -103,6 +104,18 @@ export default function ExerciseCategories({
                             >
                               <Settings2 aria-hidden="true" />
                               Configurar
+                            </button>
+                          )}
+                          {mode === 'selection' && onPreviewExercise && exerciseAnimations[item.id] && (
+                            <button
+                              type="button"
+                              className="exercise-configure-button exercise-preview-button"
+                              onClick={() => onPreviewExercise(item)}
+                              disabled={disabled}
+                              aria-label={`Vista previa de ${item.name}`}
+                            >
+                              <Eye aria-hidden="true" />
+                              Vista previa
                             </button>
                           )}
                           {configuration && <p className="exercise-configuration-summary">{configurationSummary}</p>}

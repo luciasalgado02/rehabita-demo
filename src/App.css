@@ -572,3 +572,55 @@
 .reference-home .home-card-icon { transition: transform .26s cubic-bezier(.22, 1, .36, 1); }
 .reference-home .home-card:not(:disabled):hover .home-card-icon { transform: scale(1.035); }
 .reference-home .corner-action:not(:disabled):hover span { box-shadow: 0 10px 20px rgba(115, 141, 137, .18); }
+
+/* Actividades 3D dentro del reproductor de ejercicios.
+   Las consignas van debajo de la escena: nunca tapan brazos ni manos. */
+.exercise-activity-title { margin: 6px 0 0; color: var(--mint-dark); font-size: calc(1rem * var(--text-scale, 1)); font-weight: 700; }
+.exercise-activity-wrap { margin-bottom: 10px; background: #f1e3cf; }
+.exercise-activity-stage, .exercise-activity-canvas { display: block; width: 100%; height: 100%; }
+.exercise-activity-stage { position: absolute; inset: 0; }
+.exercise-activity-loading { margin: 0; color: var(--muted); font-size: calc(.95rem * var(--text-scale, 1)); }
+.exercise-activity-prompt { min-height: 1.5em; margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; color: var(--ink); background: var(--mint-pale); font-size: calc(1.15rem * var(--text-scale, 1)); font-weight: 700; line-height: 1.4; text-align: center; }
+.exercise-activity-prompt.is-waiting { background: var(--yellow-pale); }
+.exercise-reward-toast { position: absolute; z-index: 2; top: 12px; left: 50%; margin: 0; padding: 6px 16px; border-radius: 999px; color: #5a3d0f; background: rgba(255, 244, 216, .94); box-shadow: 0 6px 16px rgba(90, 61, 15, .16); font-size: calc(1rem * var(--text-scale, 1)); font-weight: 700; transform: translateX(-50%); animation: exercise-reward-toast 1.5s ease-out both; pointer-events: none; }
+@keyframes exercise-reward-toast { 0% { opacity: 0; transform: translate(-50%, -6px); } 15%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -4px); } }
+.dark-mode .exercise-activity-prompt { color: var(--ink); background: #29403f; }
+.dark-mode .exercise-activity-prompt.is-waiting { background: #493d25; }
+@media (max-width: 600px) { .exercise-activity-wrap { aspect-ratio: 3 / 4; } }
+@media (prefers-reduced-motion: reduce) { .exercise-reward-toast { animation: none; } }
+
+/* Respuesta opcional del paciente al terminar. */
+.patient-report-card { display: grid; gap: 10px; margin: 18px 0 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: #fbfefe; }
+.patient-report-card h2 { margin: 0; color: var(--ink); font-size: calc(1.15rem * var(--text-scale, 1)); }
+.patient-report-card > p { margin: 0; color: var(--muted); font-size: calc(.88rem * var(--text-scale, 1)); }
+.patient-report-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.patient-report-options button { min-height: 44px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--mint-dark); background: #fff; font: inherit; font-size: calc(.95rem * var(--text-scale, 1)); font-weight: 700; cursor: pointer; }
+.patient-report-options button[aria-pressed='true'], .patient-report-options button:hover:not(:disabled) { border-color: var(--mint); background: var(--mint-pale); }
+.patient-report-count { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.patient-report-count label { display: grid; gap: 6px; color: var(--ink); font-size: calc(.9rem * var(--text-scale, 1)); font-weight: 700; }
+.patient-report-count input { width: 120px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+.patient-report-count .primary-button { margin: 0; }
+.patient-report-thanks { margin: 18px 0 0; padding: 12px 16px; border-radius: 12px; color: var(--mint-dark); background: var(--mint-pale); font-weight: 700; }
+.dark-mode .patient-report-card { border-color: var(--line); background: #203333; }
+.dark-mode .patient-report-options button, .dark-mode .patient-report-count input { border-color: var(--line); color: #a8e6db; background: #29403f; }
+
+/* Vista previa de la terapeuta y revisión profesional de cada sesión. */
+.exercise-preview-button { grid-column: 2; }
+.therapist-preview-backdrop { z-index: 20; overflow-y: auto; padding: 24px 12px; place-items: start center; }
+.therapist-preview-modal { width: min(860px, 100%); border-radius: 20px; background: #f4fbfa; box-shadow: 0 20px 50px rgba(43, 70, 71, .2); }
+.therapist-preview-modal .exercise-detail-view { width: auto; margin: 0; padding: 18px 20px 22px; }
+.dark-mode .therapist-preview-modal { background: #182828; }
+.session-review { display: grid; gap: 6px; margin-top: 6px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.session-review-status { font-weight: 700; color: #8a6a1f; }
+.session-review-status.is-reviewed { color: var(--mint-dark); }
+.session-review-open { justify-self: start; }
+.session-review-history summary { cursor: pointer; color: var(--muted); }
+.session-review-history ul { margin: 6px 0 0; padding-left: 18px; }
+.session-review-form { display: grid; gap: 10px; max-width: 460px; }
+.session-review-form label { display: grid; gap: 5px; color: var(--ink); font-size: calc(.88rem * var(--text-scale, 1)); font-weight: 700; }
+.session-review-form select, .session-review-form input, .session-review-form textarea { padding: 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #fbfefe; font: inherit; }
+.session-review-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.session-review-actions .primary-button, .session-review-actions .delete-cancel-button { margin: 0; min-height: 40px; padding: 8px 14px; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; }
+.dark-mode .session-review-status { color: #ffe19a; }
+.dark-mode .session-review-status.is-reviewed { color: #a8e6db; }
+.dark-mode .session-review-form select, .dark-mode .session-review-form input, .dark-mode .session-review-form textarea { border-color: var(--line); color: var(--ink); background: #29403f; }

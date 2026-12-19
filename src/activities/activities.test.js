@@ -1,0 +1,69 @@
+// Lógica pura de las tres actividades integradas (sin navegador ni WebGL).
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as valle from './valle/clips.js'
+import * as jardin from './jardin/clips.js'
+import { waypoints } from './jardin/poses.js'
+import * as gesture from './muelle/gesture.js'
+import { lanternLevels, lanternRangesFor } from './muelle/lanterns.js'
+import { exerciseAnimations } from '../exerciseAnimations.js'
+import { exerciseCategories } from '../../shared/exercises.js'
+
+test('each activity cycle starts and ends at rest, with the durations of the reference videos', () => {
+  const cases = [
+    ['valle F', valle.cycleDuration(valle.timingFor('F')), (t) => valle.progressAt('F', t).s, 4.5],
+    ['jardín A', jardin.cycleDuration(jardin.timingFor('A')), (t) => jardin.progressAt('A', t).s, 4.5],
+    ['jardín B', jardin.cycleDuration(jardin.timingFor('B')), (t) => jardin.progressAt('B', t).s, 5],
+    ['muelle', gesture.cycleDuration(gesture.REFERENCE_TIMING), (t) => gesture.poseAt(t).level, 3.4],
+  ]
+  for (const [name, T, levelAt, expected] of cases) {
+    assert.ok(Math.abs(T - expected) < 1e-9, `${name}: ${T}`)
+    assert.ok(levelAt(0) < 1e-6, `${name} empieza en reposo`)
+    assert.ok(levelAt(T) < 1e-6, `${name} termina en reposo`)
+    assert.ok(Math.max(...Array.from({ length: 50 }, (_, i) => levelAt((T * i) / 49))) > 0.9, `${name} llega al final del recorrido`)
+  }
+})
+
+test('the garden keeps its two routes apart: flowers (internal rotation) and butterflies (external rotation)', () => {
+  assert.deepEqual(jardin.BLOCK_ORDER, ['A', 'B'])
+  assert.equal(jardin.CLIPS.A.clipName, 'A_Espalda')
+  assert.equal(jardin.CLIPS.B.clipName, 'B_Cabeza')
+  assert.equal(jardin.promptAt('A', 'out', 0.9), 'Llevá las manos hacia tu espalda')
+  assert.equal(jardin.promptAt('B', 'out', 0.1), 'Abrí los brazos por los lados')
+  assert.equal(jardin.promptAt('B', 'out', 0.9), 'Acercá las manos detrás de la cabeza')
+  // A lleva las manos a la espalda (debajo de los hombros); B, detrás de la cabeza.
+  for (const side of [1, -1]) {
+    assert.ok(waypoints('A', side).at(-1).W.y < 1.1)
+    assert.ok(waypoints('B', side).at(-1).W.y > 1.5)
+  }
+  assert.throws(() => waypoints('C', 1))
+})
+
+test('muelle lanterns: one per cycle, grouped into stretches when there are many', () => {
+  assert.deepEqual(lanternRangesFor(4), [[0, 1], [1, 2], [2, 3], [3, 4]])
+  const many = lanternRangesFor(40)
+  assert.equal(many.length, 16)
+  assert.equal(many[0][0], 0)
+  assert.equal(many.at(-1)[1], 40)
+  assert.deepEqual(lanternLevels(lanternRangesFor(4), 2), [1, 1, 0, 0])
+  assert.ok(lanternLevels(many, 40).every((level) => level === 1))
+  assert.ok(lanternLevels(many, 1)[0] > 0 && lanternLevels(many, 1)[0] < 1)
+})
+
+test('every registered activity points to an exercise in the catalog and has its texts', () => {
+  const catalog = new Set(exerciseCategories.flatMap(({ items }) => items.map(({ id }) => id)))
+  const withActivity = Object.entries(exerciseAnimations).filter(([, animation]) => animation.activity)
+  assert.deepEqual(withActivity.map(([id]) => id).sort(), [
+    'hombro-elevacion-hacia-adelante',
+    'hombro-extension',
+    'hombro-rotacion-externa',
+    'hombro-rotacion-interna',
+  ])
+  for (const [id, { activity, speedRates }] of withActivity) {
+    assert.ok(catalog.has(id), id)
+    assert.equal(typeof activity.load, 'function')
+    for (const key of ['title', 'intervalPrompt', 'completeTitle', 'endedTitle', 'rewardToast']) assert.ok(activity[key], `${id}.${key}`)
+    assert.match(activity.rewardText(1), /^1 /)
+    assert.deepEqual(speedRates, { lenta: 0.75, media: 1, rápida: 1.25 })
+  }
+})

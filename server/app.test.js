@@ -266,6 +266,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     series: 2,
     speed: 'lenta',
     restSeconds: 30,
+    intervalSeconds: 1.5,
     cognitiveStimulation: {
       enabled: true,
       intensity: 'baja',
@@ -303,6 +304,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     series: 3,
     speed: 'media',
     restSeconds: 45,
+    intervalSeconds: 0,
     cognitiveStimulation: {
       enabled: false,
       intensity: 'media',
@@ -457,7 +459,8 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   assert.deepEqual(activePatientPlan.body.exerciseIds, ['antebrazo-supinacion', 'hombro-elevacion-hacia-adelante'])
   assert.deepEqual(activePatientPlan.body.configurations, [
     { exerciseId: 'antebrazo-supinacion', ...secondPatientConfiguration },
-    { exerciseId: 'hombro-elevacion-hacia-adelante', ...nextPlanConfiguration },
+    // Una configuración guardada sin intervalo (planes anteriores) se lee como 0 s.
+    { exerciseId: 'hombro-elevacion-hacia-adelante', ...nextPlanConfiguration, intervalSeconds: 0 },
   ])
   const newPlanSession = await patientClient('/api/patient/exercise-sessions', {
     method: 'POST',
