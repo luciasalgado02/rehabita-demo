@@ -607,6 +607,9 @@
 
 /* Vista previa de la terapeuta y revisión profesional de cada sesión. */
 .exercise-preview-button { grid-column: 2; }
+/* Con vista previa y espacio suficiente, el resumen ocupa el hueco a su izquierda, en la misma fila.
+   En pantallas más angostas queda en su propia fila para no partirse en muchas líneas. */
+@media (min-width: 1200px) { .exercise-preview-button + .exercise-configuration-summary { grid-column: 1; grid-row: 2; align-self: center; padding: 0 6px; } }
 .therapist-preview-backdrop { z-index: 20; overflow-y: auto; padding: 24px 12px; place-items: start center; }
 .therapist-preview-modal { width: min(860px, 100%); border-radius: 20px; background: #f4fbfa; box-shadow: 0 20px 50px rgba(43, 70, 71, .2); }
 .therapist-preview-modal .exercise-detail-view { width: auto; margin: 0; padding: 18px 20px 22px; }
