@@ -23,6 +23,20 @@ export const exerciseAnimations = {
       rewardText: (count) => `${count} ${count === 1 ? 'globo' : 'globos'} en vuelo`,
     },
   },
+  'hombro-elevacion-laterales': {
+    name: 'Elevación hacia los laterales de hombros',
+    speedRates,
+    activity: {
+      load: () => import('./activities/puente/index.js'),
+      title: 'El puente de colores',
+      intro: 'El zorro quiere volver a casa. ¿Le armamos un puente?',
+      intervalPrompt: 'Dejá los brazos a los costados',
+      completeTitle: '¡El zorro llegó a casa!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Un tramo más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'tramo pintado' : 'tramos pintados'}`,
+    },
+  },
   'hombro-rotacion-interna': {
     name: 'Rotación interna de hombros',
     speedRates,

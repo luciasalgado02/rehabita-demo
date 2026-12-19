@@ -1,6 +1,6 @@
 # Cómo integrar la actividad 3D de un ejercicio nuevo
 
-Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa) y el muelle (extensión). Seguila igual para el próximo, por ejemplo el puente de colores, cuando exista su prototipo.
+Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión) y el puente de colores (elevación hacia los laterales). Seguila igual para el próximo ejercicio.
 
 ## La regla principal
 
@@ -53,6 +53,7 @@ Creá `src/activities/<actividad>/index.js` con dos exportaciones: `cycleSeconds
 Usá como modelo:
 
 - `valle/index.js`: el caso más simple.
+- `puente/index.js`: igual al valle; la recompensa (un tramo del puente por vuelta) pasa a barra continua con más de 12 vueltas.
 - `jardin/activity.js`: un escenario compartido por dos ejercicios, con un adaptador por bloque.
 - `muelle/index.js`: una actividad de generación anterior, que mueve los huesos cuadro a cuadro.
 
@@ -114,6 +115,14 @@ La amplitud y la permanencia de los prototipos **no** existen en el plan de Reha
    - **Pantallas:** en celular (375 px), tablet (768 px) y escritorio, las consignas y los botones quedan debajo de la escena y no tapan brazos ni manos.
    - **Personaje:** se ve desde el ángulo que muestra el movimiento. Por ejemplo, el jardín A se ve de espaldas porque las manos van a la espalda.
 
-## Pendiente conocido
+## Actividades integradas
 
-La actividad 04, «El puente de colores», no tiene prototipo ejecutable. Cuando exista, se integra con estos mismos pasos.
+| Ejercicio (id) | Actividad | Carpeta |
+|---|---|---|
+| `hombro-elevacion-hacia-adelante` | El valle de los globos | `valle/` |
+| `hombro-elevacion-laterales` | El puente de colores | `puente/` |
+| `hombro-rotacion-interna` | El jardín · La flor escondida | `jardin/` (flores) |
+| `hombro-rotacion-externa` | El jardín · El vuelo de las alas | `jardin/` (mariposas) |
+| `hombro-extension` | El muelle de las luciérnagas | `muelle/` |
+
+El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia.
