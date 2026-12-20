@@ -2,136 +2,91 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   advanceCognitiveQuestionTimer,
+  COGNITIVE_QUESTION_COUNT_LIMITS,
   COGNITIVE_QUESTION_DURATION_SECONDS,
-  createCognitivePromptSchedule,
-  getCognitiveQuestionCount,
+  createCognitiveQuestionSchedule,
+  getCognitiveQuestionCountProblem,
   getMaximumCognitiveQuestions,
+  isValidCognitiveQuestionCount,
   selectCognitiveQuestions,
+  storedCognitiveQuestionCount,
 } from './cognitive-stimulation.js'
 
-function assertSafeSchedule(schedule, configuration, repetitionDuration, intensity) {
-  const totalRepetitions = configuration.repetitions * configuration.series
-  const totalDuration = totalRepetitions * repetitionDuration +
-    Math.max(0, configuration.series - 1) * configuration.restSeconds
-  const requestedQuestions = getCognitiveQuestionCount(totalRepetitions, intensity)
-  const minimumRepetitionGap = Math.floor(totalRepetitions / (requestedQuestions + 1))
-
-  assert.ok(schedule.every(({ completedRepetitions, atSeconds }) =>
-    completedRepetitions >= Math.ceil(totalRepetitions * 0.2) &&
-    completedRepetitions < totalRepetitions * 0.8 &&
-    completedRepetitions % configuration.repetitions !== 0 &&
-    atSeconds + COGNITIVE_QUESTION_DURATION_SECONDS <= totalDuration * 0.8
-  ))
-  assert.ok(schedule.every((prompt, index) => schedule.every((other, otherIndex) =>
-    index === otherIndex ||
-    Math.abs(prompt.completedRepetitions - other.completedRepetitions) >= minimumRepetitionGap &&
-    Math.abs(prompt.completedRepetitions - other.completedRepetitions) * repetitionDuration >=
-      COGNITIVE_QUESTION_DURATION_SECONDS
-  )))
+// Generador con semilla (mulberry32) para que la prueba sea repetible.
+function seeded(seed) {
+  let value = seed >>> 0
+  return () => {
+    value = (value + 0x6d2b79f5) >>> 0
+    let t = value
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
 }
 
-test('question budget is based on repetitions and intensity, not estimated minutes', () => {
-  assert.equal(getMaximumCognitiveQuestions(9), 0)
-  assert.equal(getMaximumCognitiveQuestions(10), 1)
-  assert.equal(getMaximumCognitiveQuestions(30), 3)
-  assert.equal(getMaximumCognitiveQuestions(60), 4)
-  assert.equal(getMaximumCognitiveQuestions(Number.POSITIVE_INFINITY), 0)
-
-  assert.equal(getCognitiveQuestionCount(10, 'baja'), 1)
-  assert.equal(getCognitiveQuestionCount(30, 'media'), 2)
-  assert.equal(getCognitiveQuestionCount(60, 'alta'), 4)
-  assert.equal(getCognitiveQuestionCount(3, 'alta'), 0)
-  assert.equal(getCognitiveQuestionCount(60, 'desconocida'), 0)
+test('each question stays up to 60 seconds and its timer stops while paused or between repetitions', () => {
+  assert.equal(COGNITIVE_QUESTION_DURATION_SECONDS, 60)
+  assert.equal(advanceCognitiveQuestionTimer(60000, 1000, true), 59000)
+  assert.equal(advanceCognitiveQuestionTimer(59000, 5000, false), 59000)
+  assert.equal(advanceCognitiveQuestionTimer(500, 1000, true), 0)
+  assert.equal(advanceCognitiveQuestionTimer(1000, -50, true), 1000)
 })
 
-test('case A: low intensity schedules at most one question for two series of five', () => {
-  const configuration = { repetitions: 5, series: 2, restSeconds: 30 }
-  const schedule = createCognitivePromptSchedule(configuration, 8, 'baja')
-
-  assert.equal(schedule.length, 1)
-  assert.equal(schedule[0].completedRepetitions, 4)
-  assertSafeSchedule(schedule, configuration, 8, 'baja')
+test('the question count is a whole number from 1 to 10, and older intensities still load', () => {
+  assert.deepEqual(COGNITIVE_QUESTION_COUNT_LIMITS, { min: 1, max: 10 })
+  assert.ok(isValidCognitiveQuestionCount(1))
+  assert.ok(isValidCognitiveQuestionCount(10))
+  for (const value of [0, 11, 2.5, '3', null, undefined]) assert.equal(isValidCognitiveQuestionCount(value), false)
+  assert.equal(storedCognitiveQuestionCount('4'), 4)
+  assert.equal(storedCognitiveQuestionCount(7), 7)
+  assert.equal(storedCognitiveQuestionCount('baja'), 1)
+  assert.equal(storedCognitiveQuestionCount('media'), 2)
+  assert.equal(storedCognitiveQuestionCount('alta'), 4)
+  assert.equal(storedCognitiveQuestionCount(null), 2)
+  assert.equal(storedCognitiveQuestionCount('99'), 2)
 })
 
-test('case B: medium intensity distributes two questions across three series', () => {
-  const configuration = { repetitions: 10, series: 3, restSeconds: 30 }
-  const schedule = createCognitivePromptSchedule(configuration, 8, 'media')
-  const scheduledSeries = schedule.map(({ completedRepetitions }) =>
-    Math.ceil(completedRepetitions / configuration.repetitions)
-  )
-
-  assert.equal(schedule.length, 2)
-  assert.deepEqual(scheduledSeries, [1, 3])
-  assertSafeSchedule(schedule, configuration, 8, 'media')
+test('a count that does not fit the exercise is reported, never changed silently', () => {
+  assert.equal(getMaximumCognitiveQuestions({ repetitions: 3, series: 2 }), 5)
+  assert.equal(getMaximumCognitiveQuestions({ repetitions: 1, series: 1 }), 0)
+  assert.equal(getMaximumCognitiveQuestions({ repetitions: 20, series: 3 }), 10)
+  assert.equal(getCognitiveQuestionCountProblem({ repetitions: 3, series: 2 }, 5), null)
+  assert.match(getCognitiveQuestionCountProblem({ repetitions: 3, series: 2 }, 6), /6 repeticiones en total caben hasta 5 preguntas/)
+  assert.match(getCognitiveQuestionCountProblem({ repetitions: 1, series: 1 }, 1), /una sola repetición/)
+  assert.match(getCognitiveQuestionCountProblem({ repetitions: 10, series: 2 }, 0), /entre 1 y 10/)
 })
 
-test('case C: high intensity uses more opportunities for four series of fifteen without clustering', () => {
-  const configuration = { repetitions: 15, series: 4, restSeconds: 30 }
-  const schedule = createCognitivePromptSchedule(configuration, 8, 'alta')
-  const scheduledSeries = schedule.map(({ completedRepetitions }) =>
-    Math.ceil(completedRepetitions / configuration.repetitions)
-  )
-
-  assert.ok(schedule.length > 2)
-  assert.ok(schedule.length <= 4)
-  assert.deepEqual(scheduledSeries, [1, 2, 3])
-  assertSafeSchedule(schedule, configuration, 8, 'alta')
+test('questions appear after random repetitions, one per equal stretch of the exercise, never twice at once', () => {
+  for (const [repetitions, series, count] of [[3, 2, 5], [10, 2, 4], [5, 2, 3], [12, 3, 10], [2, 1, 1], [8, 1, 1]]) {
+    const total = repetitions * series
+    const seen = new Set()
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const schedule = createCognitiveQuestionSchedule({ repetitions, series }, count, seeded(seed))
+      assert.equal(schedule.length, count, `${repetitions}×${series}, ${count}: cantidad elegida`)
+      // Siempre después de una repetición completa y antes de la última: nunca con el ejercicio terminado.
+      assert.ok(schedule.every((rep) => Number.isInteger(rep) && rep >= 1 && rep <= total - 1))
+      // Orden estricto: dos preguntas nunca comparten el mismo momento.
+      assert.ok(schedule.every((rep, index) => index === 0 || rep > schedule[index - 1]))
+      // Equilibrio: la pregunta i cae dentro de su tramo i de los cambios de repetición.
+      schedule.forEach((rep, index) => {
+        const from = Math.floor((index * (total - 1)) / count)
+        const to = Math.floor(((index + 1) * (total - 1)) / count)
+        assert.ok(rep - 1 >= from && rep - 1 < to, `${repetitions}×${series}: pregunta ${index + 1} en su tramo`)
+      })
+      seen.add(schedule.join(','))
+    }
+    // Aleatorio: si el tramo deja elegir, los momentos cambian de una sesión a otra.
+    if (total - 1 > count) assert.ok(seen.size > 1, `${repetitions}×${series}: varía`)
+  }
+  assert.deepEqual(createCognitiveQuestionSchedule({ repetitions: 1, series: 1 }, 2), [])
+  assert.deepEqual(createCognitiveQuestionSchedule({ repetitions: 4, series: 1 }, 0), [])
 })
 
-test('case D: high intensity does not force prompts into one series of three', () => {
-  const configuration = { repetitions: 3, series: 1, restSeconds: 0 }
-
-  assert.deepEqual(createCognitivePromptSchedule(configuration, 8, 'alta'), [])
-})
-
-test('enabled categories cap the schedule to questions that exist in their banks', () => {
-  const configuration = { repetitions: 20, series: 3, restSeconds: 0 }
-  const categories = ['memoria']
-  const schedule = createCognitivePromptSchedule(configuration, 5, 'alta', categories)
-  const questions = selectCognitiveQuestions(categories, schedule.length, () => 0)
-
-  assert.equal(schedule.length, 2)
-  assert.equal(questions.length, 2)
-  assert.equal(new Set(questions).size, questions.length)
-})
-
-test('does not schedule at the start, inside a repetition, at a rest, or near completion', () => {
-  const configuration = { repetitions: 20, series: 3, restSeconds: 60 }
-  const schedule = createCognitivePromptSchedule(configuration, 12, 'alta')
-
-  assert.ok(schedule.length > 0)
-  assertSafeSchedule(schedule, configuration, 12, 'alta')
-})
-
-test('does not schedule prompts too close to finish the previous ten-second display', () => {
-  const configuration = { repetitions: 60, series: 1, restSeconds: 0 }
-  const schedule = createCognitivePromptSchedule(configuration, 1.5, 'alta')
-  const minimumRepetitionGap = Math.floor(
-    configuration.repetitions / (getCognitiveQuestionCount(configuration.repetitions, 'alta') + 1)
-  )
-
-  assert.ok(schedule.length >= 2)
-  assert.ok(schedule.slice(1).every((prompt, index) =>
-    prompt.completedRepetitions - schedule[index].completedRepetitions >= minimumRepetitionGap &&
-    (prompt.completedRepetitions - schedule[index].completedRepetitions) * 1.5 >=
-      COGNITIVE_QUESTION_DURATION_SECONDS
-  ))
-  assertSafeSchedule(schedule, configuration, 1.5, 'alta')
-})
-
-test('question visibility time pauses and resumes with exercise playback', () => {
-  const remaining = COGNITIVE_QUESTION_DURATION_SECONDS * 1000
-
-  assert.equal(advanceCognitiveQuestionTimer(remaining, 4000, false), remaining)
-  assert.equal(advanceCognitiveQuestionTimer(remaining, 4000, true), 6000)
-  assert.equal(advanceCognitiveQuestionTimer(1000, 1200, true), 0)
-})
-
-test('uses enabled categories and selects no duplicate questions', () => {
-  const selected = selectCognitiveQuestions(['calculo'], 10, () => 0)
-
-  assert.equal(selected.length, 2)
-  assert.equal(new Set(selected).size, selected.length)
-  assert.ok(selected.every((question) => question.includes('¿') || question.includes('Si tenés')))
-  assert.deepEqual(selectCognitiveQuestions([], 3), [])
+test('each batch uses distinct questions chosen at random from all categories', () => {
+  const first = selectCognitiveQuestions(10, seeded(3))
+  assert.equal(first.length, 10)
+  assert.equal(new Set(first).size, 10)
+  const second = selectCognitiveQuestions(10, seeded(11))
+  assert.notDeepEqual(first, second)
+  assert.equal(selectCognitiveQuestions(0).length, 0)
 })

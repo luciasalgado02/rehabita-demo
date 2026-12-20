@@ -8,6 +8,9 @@ export function formatConfigurationSummary(configuration, { includeCognitive = f
   const interval = Number(configuration.intervalSeconds) > 0
     ? ` · Intervalo ${formatIntervalSeconds(configuration.intervalSeconds)}`
     : ''
-  const cognitive = includeCognitive && configuration.cognitiveStimulation?.enabled ? ' · Estimulación cognitiva activa' : ''
+  const count = configuration.cognitiveStimulation?.questionCount
+  const cognitive = includeCognitive && configuration.cognitiveStimulation?.enabled
+    ? ` · Estimulación cognitiva${count ? `: ${count} ${count === 1 ? 'pregunta' : 'preguntas'}` : ' activa'}`
+    : ''
   return `${configuration.repetitions} repeticiones · ${configuration.series} series · Velocidad ${configuration.speed}${interval} · Descanso ${configuration.restSeconds} s${cognitive}`
 }

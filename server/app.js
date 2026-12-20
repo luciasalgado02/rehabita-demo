@@ -4,7 +4,11 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypt
 import { PersistentSessionStore } from './session-store.js'
 import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, verifyPassword } from './passwords.js'
 import { exercisesById } from '../shared/exercises.js'
-import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation.js'
+import {
+  COGNITIVE_CATEGORIES,
+  isValidCognitiveQuestionCount,
+  storedCognitiveQuestionCount,
+} from '../shared/cognitive-stimulation.js'
 import { isValidIntervalSeconds, isValidPatientReport, isValidSessionReview } from '../shared/session-report.js'
 import {
   getArgentinaDateTime,
@@ -17,7 +21,6 @@ const APPOINTMENT_COLORS = new Set(['#cdeee6', '#dbeafe', '#fce7c8', '#eadcf8', 
 const EXERCISE_SPEEDS = new Set(['lenta', 'media', 'rápida'])
 const SESSION_MAX_AGE = 8 * 60 * 60 * 1000
 const COGNITIVE_CATEGORY_IDS = new Set(COGNITIVE_CATEGORIES.map(({ id }) => id))
-const COGNITIVE_INTENSITY_IDS = new Set(COGNITIVE_INTENSITIES.map(({ id }) => id))
 const dummyHash = `scrypt$32768$8$1$${randomBytes(16).toString('hex')}$${scryptSync(randomBytes(32), 'rehabita-invalid-account-salt', 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString('hex')}`
 
 function safeDatabaseErrorMetadata(error, req) {
@@ -82,13 +85,12 @@ function isValidAppointmentInput(body) {
 
 function isValidExerciseConfiguration(body) {
   const cognitiveStimulation = body?.cognitiveStimulation
+  // Estimulación cognitiva de este ejercicio: activada o no y cuántas preguntas (1 a 10). Que la
+  // cantidad entre en las repeticiones lo controla el formulario de la terapeuta; acá no se rechaza,
+  // para que una planificación anterior (con intensidad) se pueda volver a guardar.
   const validCognitiveStimulation = cognitiveStimulation === undefined ||
     cognitiveStimulation && typeof cognitiveStimulation.enabled === 'boolean' &&
-    COGNITIVE_INTENSITY_IDS.has(cognitiveStimulation.intensity) &&
-    Array.isArray(cognitiveStimulation.categories) &&
-    cognitiveStimulation.categories.every((category) => COGNITIVE_CATEGORY_IDS.has(category)) &&
-    new Set(cognitiveStimulation.categories).size === cognitiveStimulation.categories.length &&
-    (!cognitiveStimulation.enabled || cognitiveStimulation.categories.length > 0)
+    isValidCognitiveQuestionCount(cognitiveStimulation.questionCount)
 
   return validCognitiveStimulation &&
     body && Number.isInteger(body.repetitions) && body.repetitions >= 1 && body.repetitions <= 1000 &&
@@ -107,8 +109,7 @@ function getExerciseConfiguration(row) {
     intervalSeconds: Number(row.intervalSeconds ?? 0),
     cognitiveStimulation: {
       enabled: row.cognitiveEnabled === true || row.cognitiveEnabled === 1,
-      intensity: row.cognitiveIntensity || 'media',
-      categories: row.cognitiveCategories ? JSON.parse(row.cognitiveCategories) : [...COGNITIVE_CATEGORY_IDS],
+      questionCount: storedCognitiveQuestionCount(row.cognitiveIntensity),
     },
   }
 }
@@ -317,8 +318,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         configuration?.speed ?? null,
         configuration?.restSeconds ?? null,
         cognitiveStimulation?.enabled ? 1 : 0,
-        cognitiveStimulation?.intensity ?? 'media',
-        JSON.stringify(cognitiveStimulation?.categories ?? [...COGNITIVE_CATEGORY_IDS]),
+        // La cantidad de preguntas se guarda en la columna que antes guardaba la intensidad.
+        String(cognitiveStimulation?.questionCount ?? storedCognitiveQuestionCount(null)),
+        JSON.stringify([...COGNITIVE_CATEGORY_IDS]),
         configuration ? configuration.intervalSeconds ?? 0 : null,
       ])
     }

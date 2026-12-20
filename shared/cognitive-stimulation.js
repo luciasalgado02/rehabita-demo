@@ -1,14 +1,15 @@
-export const COGNITIVE_QUESTION_DURATION_SECONDS = 10
+export const COGNITIVE_QUESTION_DURATION_SECONDS = 60
+// Cantidad de preguntas por ejercicio: la elige la terapeuta en cada ejercicio de la planificación.
+export const COGNITIVE_QUESTION_COUNT_LIMITS = Object.freeze({ min: 1, max: 10 })
+export const DEFAULT_COGNITIVE_QUESTION_COUNT = 2
+// Las planificaciones guardadas antes de este cambio tenían intensidad en lugar de cantidad.
+const LEGACY_INTENSITY_COUNTS = { baja: 1, media: 2, alta: 4 }
+// Las categorías organizan el banco de preguntas; se mezclan al azar en cada tanda.
 export const COGNITIVE_CATEGORIES = [
   { id: 'lenguaje', label: 'Lenguaje' },
   { id: 'memoria', label: 'Memoria' },
   { id: 'calculo', label: 'Cálculo' },
   { id: 'cultura-general', label: 'Cultura general' },
-]
-export const COGNITIVE_INTENSITIES = [
-  { id: 'baja', label: 'Baja' },
-  { id: 'media', label: 'Media' },
-  { id: 'alta', label: 'Alta' },
 ]
 
 const QUESTION_BANK = {
@@ -16,44 +17,28 @@ const QUESTION_BANK = {
     'Decí tres palabras que comiencen con la letra M.',
     'Nombrá tres animales.',
     'Decí tres frutas de color rojo.',
+    'Decí tres palabras que terminen con la letra A.',
+    'Nombrá tres colores.',
   ],
   memoria: [
     'Recordá tres objetos que podrías encontrar en una cocina.',
     'Nombrá tres cosas que necesitás para salir de tu casa.',
+    '¿Qué comiste ayer al mediodía?',
+    'Nombrá tres personas de tu familia.',
   ],
   calculo: [
     '¿Cuánto es 5 más 3?',
     'Si tenés 10 caramelos y regalás 2, ¿cuántos te quedan?',
+    '¿Cuánto es 4 por 2?',
+    'Contá de 20 a 15 hacia atrás.',
   ],
   'cultura-general': [
     'Nombrá una provincia de Argentina.',
     '¿Cuál es la capital de Argentina?',
     'Nombrá tres medios de transporte.',
+    '¿En qué estación del año estamos?',
+    'Nombrá tres instrumentos musicales.',
   ],
-}
-
-const REPETITIONS_PER_COGNITIVE_QUESTION = 10
-const MAX_COGNITIVE_QUESTIONS = 4
-const MIN_PROMPT_PROGRESS_RATIO = 0.2
-const MAX_PROMPT_WINDOW_RATIO = 0.8
-
-export function getMaximumCognitiveQuestions(totalRepetitions) {
-  if (!Number.isInteger(totalRepetitions) || totalRepetitions <= 0) return 0
-  return Math.min(
-    MAX_COGNITIVE_QUESTIONS,
-    Math.floor(totalRepetitions / REPETITIONS_PER_COGNITIVE_QUESTION)
-  )
-}
-
-export function getCognitiveQuestionCount(totalRepetitions, intensity) {
-  const intensityLimit = intensity === 'baja'
-    ? 1
-    : intensity === 'media'
-      ? 2
-      : intensity === 'alta'
-        ? MAX_COGNITIVE_QUESTIONS
-        : 0
-  return Math.min(getMaximumCognitiveQuestions(totalRepetitions), intensityLimit)
 }
 
 export function advanceCognitiveQuestionTimer(remainingMilliseconds, elapsedMilliseconds, isActive) {
@@ -61,138 +46,52 @@ export function advanceCognitiveQuestionTimer(remainingMilliseconds, elapsedMill
   return Math.max(0, remainingMilliseconds - Math.max(0, elapsedMilliseconds))
 }
 
-function getTimeAtRepetitionBoundary(completedRepetitions, repetitions, repetitionDuration, restSeconds) {
-  const completedRests = Math.floor((completedRepetitions - 1) / repetitions)
-  return completedRepetitions * repetitionDuration + completedRests * restSeconds
+export function isValidCognitiveQuestionCount(value) {
+  return Number.isInteger(value) &&
+    value >= COGNITIVE_QUESTION_COUNT_LIMITS.min &&
+    value <= COGNITIVE_QUESTION_COUNT_LIMITS.max
 }
 
-function getPromptEndTime(startRepetitions, totalRepetitions, repetitions, repetitionDuration, restSeconds, startSeconds) {
-  let completedRepetitions = startRepetitions
-  let remainingActiveSeconds = COGNITIVE_QUESTION_DURATION_SECONDS
-  let elapsedSeconds = startSeconds
-
-  while (remainingActiveSeconds > 0) {
-    if (completedRepetitions >= totalRepetitions) return Number.POSITIVE_INFINITY
-    if (completedRepetitions > 0 && completedRepetitions % repetitions === 0) {
-      elapsedSeconds += restSeconds
-    }
-
-    const activeSeconds = Math.min(repetitionDuration, remainingActiveSeconds)
-    elapsedSeconds += activeSeconds
-    remainingActiveSeconds -= activeSeconds
-    if (activeSeconds === repetitionDuration) completedRepetitions += 1
-  }
-
-  return elapsedSeconds
+// Cantidad guardada en la base (columna cognitive_intensity): un número, o una intensidad anterior.
+export function storedCognitiveQuestionCount(value) {
+  const count = Number(value)
+  if (isValidCognitiveQuestionCount(count)) return count
+  return LEGACY_INTENSITY_COUNTS[value] ?? DEFAULT_COGNITIVE_QUESTION_COUNT
 }
 
-function getTargetSeries(availableSeries, questionCount) {
-  if (questionCount === 1) {
-    return [availableSeries[Math.floor((availableSeries.length - 1) / 2)]]
-  }
+// Cada pregunta aparece al terminar una repetición (nunca al final del ejercicio), así que caben
+// tantas como cambios de repetición hay.
+export function getMaximumCognitiveQuestions(configuration) {
+  const total = (configuration?.repetitions ?? 0) * (configuration?.series ?? 0)
+  if (!Number.isInteger(total) || total < 2) return 0
+  return Math.min(COGNITIVE_QUESTION_COUNT_LIMITS.max, total - 1)
+}
 
-  return Array.from({ length: questionCount }, (_, index) => {
-    const targetIndex = Math.round(index * (availableSeries.length - 1) / (questionCount - 1))
-    return availableSeries[targetIndex]
+// Mensaje para la terapeuta si la cantidad elegida no entra en el ejercicio (null si entra). La
+// cantidad no se cambia sola: la terapeuta decide si suma repeticiones o pide menos preguntas.
+export function getCognitiveQuestionCountProblem(configuration, count) {
+  const { min, max } = COGNITIVE_QUESTION_COUNT_LIMITS
+  if (!isValidCognitiveQuestionCount(count)) return `Elegí entre ${min} y ${max} preguntas.`
+  const available = getMaximumCognitiveQuestions(configuration)
+  if (count <= available) return null
+  const total = configuration.repetitions * configuration.series
+  if (available === 0) return 'Con una sola repetición no hay momento para preguntas. Sumá repeticiones o desactivá la estimulación cognitiva.'
+  return `Con ${total} repeticiones en total caben hasta ${available} ${available === 1 ? 'pregunta' : 'preguntas'} (una al terminar cada repetición). Sumá repeticiones o bajá la cantidad.`
+}
+
+// Momentos de aparición: tras qué repetición completada se muestra cada pregunta. Los cambios de
+// repetición se reparten en tantos tramos iguales como preguntas, y en cada tramo se elige uno al
+// azar: aparecen en distintos momentos cada vez, pero repartidas a lo largo del ejercicio.
+export function createCognitiveQuestionSchedule(configuration, count, random = Math.random) {
+  const total = (configuration?.repetitions ?? 0) * (configuration?.series ?? 0)
+  const boundaries = Number.isInteger(total) && total > 1 ? total - 1 : 0
+  const questions = Math.min(Number.isInteger(count) ? count : 0, boundaries)
+  if (questions <= 0) return []
+  return Array.from({ length: questions }, (_, index) => {
+    const from = Math.floor((index * boundaries) / questions)
+    const to = Math.floor(((index + 1) * boundaries) / questions)
+    return 1 + from + Math.min(to - from - 1, Math.floor(random() * (to - from)))
   })
-}
-
-export function createCognitivePromptSchedule(configuration, repetitionDurationSeconds, intensity, categories) {
-  const { repetitions, series, restSeconds } = configuration
-  if (!Number.isInteger(repetitions) || repetitions < 1 ||
-    !Number.isInteger(series) || series < 1 ||
-    !Number.isFinite(repetitionDurationSeconds) || repetitionDurationSeconds <= 0 ||
-    !Number.isFinite(restSeconds) || restSeconds < 0) {
-    return []
-  }
-
-  const totalRepetitions = repetitions * series
-  const totalDuration = totalRepetitions * repetitionDurationSeconds + Math.max(0, series - 1) * restSeconds
-  const categoryLimit = categories === undefined
-    ? MAX_COGNITIVE_QUESTIONS
-    : getCognitiveQuestionPool(categories).length
-  const requestedQuestions = Math.min(
-    getCognitiveQuestionCount(totalRepetitions, intensity),
-    categoryLimit
-  )
-  if (requestedQuestions === 0) return []
-
-  const firstPromptRepetition = Math.ceil(totalRepetitions * MIN_PROMPT_PROGRESS_RATIO)
-  const lastPromptRepetition = Math.ceil(totalRepetitions * MAX_PROMPT_WINDOW_RATIO) - 1
-  const lastPromptDeadline = totalDuration * MAX_PROMPT_WINDOW_RATIO
-  const candidates = []
-
-  for (let completedRepetitions = 1; completedRepetitions < totalRepetitions; completedRepetitions += 1) {
-    if (completedRepetitions % repetitions === 0 ||
-      completedRepetitions < firstPromptRepetition ||
-      completedRepetitions > lastPromptRepetition) continue
-    const startSeconds = getTimeAtRepetitionBoundary(
-      completedRepetitions,
-      repetitions,
-      repetitionDurationSeconds,
-      restSeconds
-    )
-    const endSeconds = getPromptEndTime(
-      completedRepetitions,
-      totalRepetitions,
-      repetitions,
-      repetitionDurationSeconds,
-      restSeconds,
-      startSeconds
-    )
-    if (endSeconds <= lastPromptDeadline) {
-      candidates.push({
-        completedRepetitions,
-        atSeconds: startSeconds,
-        seriesIndex: Math.floor((completedRepetitions - 1) / repetitions),
-      })
-    }
-  }
-
-  if (candidates.length === 0) return []
-
-  const availableSeries = [...new Set(candidates.map(({ seriesIndex }) => seriesIndex))]
-  const targetSeries = getTargetSeries(availableSeries, requestedQuestions)
-  const assignmentsPerSeries = new Map()
-  for (const seriesIndex of targetSeries) {
-    assignmentsPerSeries.set(seriesIndex, (assignmentsPerSeries.get(seriesIndex) || 0) + 1)
-  }
-
-  const schedule = []
-  const assignmentsInSeries = new Map()
-  const minimumRepetitionGap = Math.max(1, Math.floor(totalRepetitions / (requestedQuestions + 1)))
-
-  for (const seriesIndex of targetSeries) {
-    const candidatesInSeries = candidates.filter((candidate) => candidate.seriesIndex === seriesIndex)
-    const assignmentCount = assignmentsPerSeries.get(seriesIndex)
-    const assignmentIndex = assignmentsInSeries.get(seriesIndex) || 0
-    assignmentsInSeries.set(seriesIndex, assignmentIndex + 1)
-    const targetProgress = assignmentCount === 1
-      ? 0.9
-      : 0.2 + 0.6 * ((assignmentIndex + 1) / (assignmentCount + 1))
-    const firstCandidate = candidatesInSeries[0]
-    const lastCandidate = candidatesInSeries[candidatesInSeries.length - 1]
-    const targetRepetition = firstCandidate.completedRepetitions +
-      (lastCandidate.completedRepetitions - firstCandidate.completedRepetitions) * targetProgress
-
-    const selectedCandidate = candidatesInSeries
-      .filter((candidate) => schedule.every((scheduled) => {
-        const repetitionGap = Math.abs(candidate.completedRepetitions - scheduled.completedRepetitions)
-        return repetitionGap >= minimumRepetitionGap &&
-          repetitionGap * repetitionDurationSeconds >= COGNITIVE_QUESTION_DURATION_SECONDS
-      }))
-      .sort((first, second) =>
-        Math.abs(first.completedRepetitions - targetRepetition) -
-        Math.abs(second.completedRepetitions - targetRepetition) ||
-        first.completedRepetitions - second.completedRepetitions
-      )[0]
-
-    if (selectedCandidate) schedule.push(selectedCandidate)
-  }
-
-  return schedule
-    .sort((first, second) => first.completedRepetitions - second.completedRepetitions)
-    .map(({ completedRepetitions, atSeconds }) => ({ completedRepetitions, atSeconds }))
 }
 
 function getCognitiveQuestionPool(categories) {
@@ -202,8 +101,9 @@ function getCognitiveQuestionPool(categories) {
     .flatMap(({ id }) => QUESTION_BANK[id])
 }
 
-export function selectCognitiveQuestions(categories, count, random = Math.random) {
-  const questionPool = getCognitiveQuestionPool(categories)
+// Preguntas de la tanda: distintas entre sí, de categorías mezcladas al azar.
+export function selectCognitiveQuestions(count, random = Math.random) {
+  const questionPool = getCognitiveQuestionPool(COGNITIVE_CATEGORIES.map(({ id }) => id))
   for (let index = questionPool.length - 1; index > 0; index -= 1) {
     const swapIndex = Math.floor(random() * (index + 1))
     ;[questionPool[index], questionPool[swapIndex]] = [questionPool[swapIndex], questionPool[index]]

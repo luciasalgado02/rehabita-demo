@@ -10,7 +10,11 @@ import TherapistAgenda from './TherapistAgenda'
 import SessionReview from './SessionReview'
 import { formatConfigurationSummary } from './exerciseConfigurationSummary'
 import { exerciseCategories } from '../shared/exercises'
-import { COGNITIVE_CATEGORIES, COGNITIVE_INTENSITIES } from '../shared/cognitive-stimulation'
+import {
+  COGNITIVE_QUESTION_COUNT_LIMITS,
+  DEFAULT_COGNITIVE_QUESTION_COUNT,
+  getCognitiveQuestionCountProblem,
+} from '../shared/cognitive-stimulation'
 import {
   hasUnsavedAccessibilityChanges,
   loadAccessibilitySettings,
@@ -1175,11 +1179,8 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     speed: configuration?.speed || '',
     restSeconds: configuration?.restSeconds?.toString() || '',
     intervalSeconds: configuration?.intervalSeconds?.toString() || '0',
-    cognitiveStimulation: configuration?.cognitiveStimulation || {
-      enabled: false,
-      intensity: 'media',
-      categories: COGNITIVE_CATEGORIES.map(({ id }) => id),
-    },
+    cognitiveEnabled: configuration?.cognitiveStimulation?.enabled === true,
+    cognitiveQuestionCount: String(configuration?.cognitiveStimulation?.questionCount ?? DEFAULT_COGNITIVE_QUESTION_COUNT),
   }))
   const [error, setError] = useState('')
 
@@ -1194,18 +1195,30 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
   const submit = async (event) => {
     event.preventDefault()
     setError('')
-    if (form.cognitiveStimulation.enabled && form.cognitiveStimulation.categories.length === 0) {
-      setError('Seleccioná al menos una categoría de preguntas.')
-      return
+    const repetitions = Number(form.repetitions)
+    const series = Number(form.series)
+    const questionCount = Number(form.cognitiveQuestionCount)
+    if (form.cognitiveEnabled) {
+      const problem = getCognitiveQuestionCountProblem({ repetitions, series }, questionCount)
+      if (problem) {
+        setError(problem)
+        return
+      }
     }
     try {
       await onSave({
-        repetitions: Number(form.repetitions),
-        series: Number(form.series),
+        repetitions,
+        series,
         speed: form.speed,
         restSeconds: Number(form.restSeconds),
         intervalSeconds: Number(form.intervalSeconds || 0),
-        cognitiveStimulation: form.cognitiveStimulation,
+        cognitiveStimulation: {
+          enabled: form.cognitiveEnabled,
+          questionCount: Number.isInteger(questionCount) && questionCount >= COGNITIVE_QUESTION_COUNT_LIMITS.min &&
+            questionCount <= COGNITIVE_QUESTION_COUNT_LIMITS.max
+            ? questionCount
+            : DEFAULT_COGNITIVE_QUESTION_COUNT,
+        },
       })
     } catch (requestError) {
       setError(requestError.message || 'No se pudo guardar la configuración.')
@@ -1300,63 +1313,24 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
             <label className="exercise-cognitive-toggle">
               <input
                 type="checkbox"
-                checked={form.cognitiveStimulation.enabled}
-                onChange={(event) => setForm((current) => ({
-                  ...current,
-                  cognitiveStimulation: {
-                    ...current.cognitiveStimulation,
-                    enabled: event.target.checked,
-                  },
-                }))}
+                checked={form.cognitiveEnabled}
+                onChange={(event) => setForm((current) => ({ ...current, cognitiveEnabled: event.target.checked }))}
               />
               Activar preguntas durante este ejercicio
             </label>
-            <label className="exercise-cognitive-intensity">
-              Intensidad de aparición
-              <select
-                value={form.cognitiveStimulation.intensity}
-                disabled={!form.cognitiveStimulation.enabled}
-                onChange={(event) => setForm((current) => ({
-                  ...current,
-                  cognitiveStimulation: {
-                    ...current.cognitiveStimulation,
-                    intensity: event.target.value,
-                  },
-                }))}
-              >
-                {COGNITIVE_INTENSITIES.map(({ id, label }) => (
-                  <option key={id} value={id}>{label}</option>
-                ))}
-              </select>
+            <label className="exercise-cognitive-count">
+              Cantidad de preguntas
+              <input
+                type="number"
+                min={COGNITIVE_QUESTION_COUNT_LIMITS.min}
+                max={COGNITIVE_QUESTION_COUNT_LIMITS.max}
+                step="1"
+                required={form.cognitiveEnabled}
+                disabled={!form.cognitiveEnabled}
+                value={form.cognitiveQuestionCount}
+                onChange={(event) => setForm((current) => ({ ...current, cognitiveQuestionCount: event.target.value }))}
+              />
             </label>
-            <div className="exercise-cognitive-categories" aria-label="Categorías de preguntas">
-              {COGNITIVE_CATEGORIES.map(({ id, label }) => (
-                <label key={id} className="exercise-cognitive-category">
-                  <input
-                    type="checkbox"
-                    checked={form.cognitiveStimulation.categories.includes(id)}
-                    disabled={!form.cognitiveStimulation.enabled}
-                    onChange={(event) => setForm((current) => {
-                      const categories = current.cognitiveStimulation.categories
-                      return {
-                        ...current,
-                        cognitiveStimulation: {
-                          ...current.cognitiveStimulation,
-                          categories: event.target.checked
-                            ? [...categories, id]
-                            : categories.filter((category) => category !== id),
-                        },
-                      }
-                    })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <p className="exercise-cognitive-help">
-              Las preguntas aparecerán automáticamente en momentos seguros del ejercicio. La persona puede responder en voz alta.
-              Confirmar este modal solo actualiza el borrador; para persistirlo y que el paciente reciba los cambios, después pulsá «Guardar nueva planificación».
-            </p>
           </fieldset>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           <div className="exercise-configuration-actions">

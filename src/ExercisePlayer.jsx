@@ -12,7 +12,7 @@ import { exerciseAnimations } from './exerciseAnimations'
 import {
   advanceCognitiveQuestionTimer,
   COGNITIVE_QUESTION_DURATION_SECONDS,
-  createCognitivePromptSchedule,
+  createCognitiveQuestionSchedule,
   selectCognitiveQuestions,
 } from '../shared/cognitive-stimulation'
 
@@ -68,6 +68,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const persistProgressRef = useRef(null)
   const mountedRef = useRef(true)
   const cognitiveScheduleRef = useRef(null)
+  const cognitiveNextIndexRef = useRef(0)
   const cognitiveQuestionRef = useRef(null)
   const cognitiveQuestionRemainingRef = useRef(COGNITIVE_QUESTION_DURATION_SECONDS * 1000)
   const cognitiveQuestionIdRef = useRef(0)
@@ -340,24 +341,30 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
     playbackStartedAtRef.current = closedInterval.playbackStartedAt
   }
 
-  const initializeCognitiveSchedule = (cycleSeconds) => {
-    if (!configuration?.cognitiveStimulation?.enabled || cognitiveScheduleRef.current !== null) return
-    if (!Number.isFinite(cycleSeconds) || cycleSeconds <= 0) {
-      cognitiveScheduleRef.current = []
-      return
-    }
-
-    const schedule = createCognitivePromptSchedule(
-      configuration,
-      cycleSeconds / speedRate,
-      configuration.cognitiveStimulation.intensity,
-      configuration.cognitiveStimulation.categories
-    )
-    const questions = selectCognitiveQuestions(configuration.cognitiveStimulation.categories, schedule.length)
-    cognitiveScheduleRef.current = schedule.slice(0, questions.length).map((prompt, index) => ({
-      ...prompt,
+  // Tanda de preguntas de este ejercicio: la cantidad que eligió la terapeuta, en momentos al azar
+  // repartidos entre las repeticiones y sin repetir preguntas. Se arma una vez por entrada al ejercicio.
+  const initializeCognitiveSchedule = () => {
+    const cognitive = configuration?.cognitiveStimulation
+    if (!cognitive?.enabled || cognitiveScheduleRef.current !== null) return
+    const moments = createCognitiveQuestionSchedule(configuration, cognitive.questionCount)
+    const questions = selectCognitiveQuestions(moments.length)
+    cognitiveScheduleRef.current = moments.map((completedRepetitions, index) => ({
+      completedRepetitions,
       question: questions[index],
     }))
+    cognitiveNextIndexRef.current = 0
+  }
+
+  // El paciente respondió: la pregunta se cierra antes de los 60 s.
+  const answerCognitiveQuestion = () => {
+    if (!cognitiveQuestionRef.current || isQuestionDismissing) return
+    setIsQuestionDismissing(true)
+    cognitiveQuestionDismissalRef.current = window.setTimeout(() => {
+      cognitiveQuestionRef.current = null
+      cognitiveQuestionDismissalRef.current = null
+      setCognitiveQuestion(null)
+      setIsQuestionDismissing(false)
+    }, 220)
   }
 
   const showRewardToast = () => {
@@ -392,10 +399,12 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
       setCognitiveQuestion(null)
       setIsQuestionDismissing(false)
     } else {
-      const scheduledPrompt = cognitiveScheduleRef.current?.find(
-        ({ completedRepetitions }) => completedRepetitions === next.completedRepetitions
-      )
-      if (scheduledPrompt && !cognitiveQuestionRef.current) {
+      // Una pregunta por vez: si la anterior sigue a la vista, la siguiente espera al próximo cambio
+      // de repetición.
+      const scheduledPrompt = cognitiveScheduleRef.current?.[cognitiveNextIndexRef.current]
+      if (scheduledPrompt && scheduledPrompt.completedRepetitions <= next.completedRepetitions &&
+        !cognitiveQuestionRef.current) {
+        cognitiveNextIndexRef.current += 1
         if (cognitiveQuestionDismissalRef.current !== null) {
           window.clearTimeout(cognitiveQuestionDismissalRef.current)
           cognitiveQuestionDismissalRef.current = null
@@ -527,8 +536,8 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                   totalCycles={totalRepetitions}
                   sound={activitySound}
                   ariaLabel={`${animation.name}: ${activity.title}`}
-                  onReady={({ cycleSeconds }) => {
-                    initializeCognitiveSchedule(cycleSeconds)
+                  onReady={() => {
+                    initializeCognitiveSchedule()
                     setIsActivityReady(true)
                   }}
                   onPlayingChange={handleActivityPlayingChange}
@@ -568,7 +577,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                 muted
                 playsInline
                 preload="auto"
-                onLoadedMetadata={(event) => initializeCognitiveSchedule(event.currentTarget.duration)}
+                onLoadedMetadata={() => initializeCognitiveSchedule()}
                 onPlay={handleVideoPlay}
                 onPlaying={handleVideoPlaying}
                 onPause={handleVideoPause}
@@ -593,6 +602,9 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
             <p>Un momento para pensar</p>
             <strong key={cognitiveQuestion.id}>{cognitiveQuestion.text}</strong>
             <span>Podés responder en voz alta.</span>
+            <button type="button" className="cognitive-question-answer" onClick={answerCognitiveQuestion} disabled={isQuestionDismissing}>
+              Ya respondí
+            </button>
           </aside>
         )}
 

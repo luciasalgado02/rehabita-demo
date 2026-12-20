@@ -269,8 +269,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     intervalSeconds: 1.5,
     cognitiveStimulation: {
       enabled: true,
-      intensity: 'baja',
-      categories: ['lenguaje', 'calculo'],
+      questionCount: 4,
     },
   }
   const saveFirstPatientConfiguration = await therapistClient(
@@ -307,8 +306,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     intervalSeconds: 0,
     cognitiveStimulation: {
       enabled: false,
-      intensity: 'media',
-      categories: ['lenguaje', 'memoria', 'calculo', 'cultura-general'],
+      questionCount: 2,
     },
   }
   const saveSecondPatientConfiguration = await therapistClient(
@@ -338,7 +336,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
         ...firstPatientConfiguration,
         cognitiveStimulation: {
           ...firstPatientConfiguration.cognitiveStimulation,
-          categories: ['otra-categoria'],
+          questionCount: 11,
         },
       },
     }
@@ -424,8 +422,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     restSeconds: 60,
     cognitiveStimulation: {
       enabled: true,
-      intensity: 'alta',
-      categories: ['memoria'],
+      questionCount: 5,
     },
   }
   const newPlan = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`, {
