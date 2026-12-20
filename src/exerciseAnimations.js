@@ -76,4 +76,18 @@ export const exerciseAnimations = {
       rewardText: (count) => `${count} ${count === 1 ? 'farol encendido' : 'faroles encendidos'}`,
     },
   },
+  'mano-puños': {
+    name: 'Puños',
+    speedRates,
+    activity: {
+      load: () => import('./activities/faroles/index.js'),
+      title: 'La noche de los faroles',
+      intro: 'Cae la noche sobre el lago. ¿Encendemos los faroles?',
+      intervalPrompt: 'Cerrá la mano suavemente',
+      completeTitle: '¡El lago se llenó de luces!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Una luz más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'farol encendido' : 'faroles encendidos'}`,
+    },
+  },
 }

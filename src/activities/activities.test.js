@@ -4,6 +4,9 @@ import { test } from 'node:test'
 import * as valle from './valle/clips.js'
 import * as jardin from './jardin/clips.js'
 import * as puente from './puente/clips.js'
+import * as faroles from './faroles/clips.js'
+import { lanternFill } from './faroles/lantern-fill.js'
+import { createRig, poseAt, clearances, tipToPalm } from './faroles/hand.js'
 import { applyClipPose, createSkeleton, waypoints as puenteWaypoints } from './puente/poses.js'
 import { waypoints } from './jardin/poses.js'
 import * as gesture from './muelle/gesture.js'
@@ -18,6 +21,7 @@ test('each activity cycle starts and ends at rest, with the durations of the ref
     ['jardín B', jardin.cycleDuration(jardin.timingFor('B')), (t) => jardin.progressAt('B', t).s, 5],
     ['muelle', gesture.cycleDuration(gesture.REFERENCE_TIMING), (t) => gesture.poseAt(t).level, 3.4],
     ['puente L', puente.cycleDuration(puente.timingFor('L')), (t) => puente.progressAt('L', t).s, 6.5],
+    ['faroles P', faroles.cycleDuration(faroles.timingFor('P')), (t) => faroles.progressAt('P', t).s, 4],
   ]
   for (const [name, T, levelAt, expected] of cases) {
     assert.ok(Math.abs(T - expected) < 1e-9, `${name}: ${T}`)
@@ -62,6 +66,7 @@ test('every registered activity points to an exercise in the catalog and has its
     'hombro-extension',
     'hombro-rotacion-externa',
     'hombro-rotacion-interna',
+    'mano-puños',
   ])
   for (const [id, { activity, speedRates }] of withActivity) {
     assert.ok(catalog.has(id), id)
@@ -87,4 +92,31 @@ test('the bridge raises both arms out to the sides, with its own route and promp
   for (const K of ['L', 'R']) assert.ok(top[K].flexDeg > 4 && top[K].flexDeg < 15, `codo ${K} ${top[K].flexDeg}`)
   assert.ok(puenteWaypoints('L', 1).at(-1).W.y > 1.5, 'arriba, a los lados de la cabeza')
   assert.throws(() => puenteWaypoints('F', 1))
+})
+
+test('the lanterns: one hand opens from a soft fist and closes again, and the lantern follows the cycle', () => {
+  assert.deepEqual(faroles.BLOCK_ORDER, ['P'])
+  assert.equal(faroles.CLIPS.P.clipName, 'PunoAbrirCerrar')
+  assert.equal(faroles.promptAt('P', 'out'), 'Abrí la mano')
+  assert.equal(faroles.promptAt('P', 'hold'), 'Dejala abierta un momento')
+  assert.equal(faroles.promptAt('P', 'back'), 'Volvé a cerrar sin apretar')
+  // T = 2,70 + H: 4 s con la permanencia del video y 2,7 s sin permanencia.
+  assert.ok(Math.abs(faroles.cycleDuration(faroles.timingFor('P', { hold: 0 })) - 2.7) < 1e-9)
+  // El farol: plegado en el puño, se despliega con los dedos, abierto y apagado con la mano abierta,
+  // y su reflejo crece durante el cierre.
+  const timing = faroles.timingFor('P')
+  assert.deepEqual(lanternFill(0.3, timing), { unfold: 0, reflection: 0 })
+  assert.ok(lanternFill(0.9, timing).unfold > 0 && lanternFill(0.9, timing).unfold < 1)
+  assert.deepEqual(lanternFill(1.5, timing), { unfold: 1, reflection: 0 })
+  assert.ok(lanternFill(3.9, timing).reflection > 0.99)
+  // La mano: huesos de largo constante, los dedos no se cruzan, el pulgar queda libre y las yemas
+  // no se meten en la palma en toda la vuelta.
+  const rig = createRig()
+  for (let i = 0; i <= 50; i++) {
+    const w = poseAt(rig, i / 50)
+    for (const b of rig.bones) assert.ok(Math.abs(w[b.name].head.distanceTo(w[b.name].tail) - b.length) < 1e-9)
+    const c = clearances(rig, w)
+    assert.ok(c.fingers > -0.0003 && c.thumb > 0.0005, `apertura ${i / 50}`)
+    for (const v of Object.values(tipToPalm(rig, w))) assert.ok(v > 0)
+  }
 })
