@@ -1,7 +1,7 @@
 export const guestAllowedExerciseIds = Object.freeze([
   'hombro-elevacion-hacia-adelante',
-  'antebrazo-supinacion',
-  'muneca-flexoextension',
+  'codo-flexoextension',
+  'antebrazo-pronosupinacion',
   'mano-puños'
 ])
 

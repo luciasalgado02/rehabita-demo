@@ -2,8 +2,22 @@ import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renamedExerciseIds } from '../shared/exercises.js'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// Ejercicios renombrados al reordenar el catálogo: los planes y el historial pasan al id nuevo.
+// Mismo criterio que supabase/migrations/20261219200000_reorder_exercise_catalog.sql. Si un plan
+// tiene Supinación y Pronación, queda Supinación (se migra primero) con su configuración.
+export function migrateRenamedExercises(db) {
+  db.transaction(() => {
+    for (const [from, to] of Object.entries(renamedExerciseIds)) {
+      db.prepare('DELETE FROM plan_exercises WHERE exercise_id = ? AND plan_id IN (SELECT plan_id FROM plan_exercises WHERE exercise_id = ?)').run(from, to)
+      db.prepare('UPDATE plan_exercises SET exercise_id = ? WHERE exercise_id = ?').run(to, from)
+      db.prepare('UPDATE session_records SET exercise_id = ? WHERE exercise_id = ?').run(to, from)
+    }
+  })()
+}
 
 export function openDatabase(filename = process.env.DATABASE_PATH || path.join(projectRoot, '.data', 'rehabita.sqlite')) {
   if (filename !== ':memory:') {
@@ -148,6 +162,7 @@ export function openDatabase(filename = process.env.DATABASE_PATH || path.join(p
     }
   }
   db.exec('CREATE INDEX IF NOT EXISTS session_records_patient_exercise_date_idx ON session_records(patient_id, exercise_id, activity_date)')
+  migrateRenamedExercises(db)
   db.prepare('DELETE FROM web_sessions WHERE expires <= ?').run(Date.now())
   let transactionTail = Promise.resolve()
   let transactionActive = false

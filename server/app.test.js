@@ -248,9 +248,9 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   const savedSecondPatientPlan = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
-    body: { exerciseIds: ['antebrazo-supinacion'] },
+    body: { exerciseIds: ['antebrazo-pronosupinacion'] },
   })
-  assert.deepEqual(savedSecondPatientPlan.body.exerciseIds, ['antebrazo-supinacion'])
+  assert.deepEqual(savedSecondPatientPlan.body.exerciseIds, ['antebrazo-pronosupinacion'])
   assert.deepEqual(
     (await therapistClient(`/api/therapist/patients/${patientProfileId}/exercises`)).body.configurations,
     []
@@ -258,9 +258,9 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   const secondPatientExpandedPlan = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`, {
     method: 'PUT',
     csrfToken: login.body.csrfToken,
-    body: { exerciseIds: ['antebrazo-supinacion', 'hombro-elevacion-hacia-adelante'] },
+    body: { exerciseIds: ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'] },
   })
-  assert.deepEqual(secondPatientExpandedPlan.body.exerciseIds, ['antebrazo-supinacion', 'hombro-elevacion-hacia-adelante'])
+  assert.deepEqual(secondPatientExpandedPlan.body.exerciseIds, ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'])
   let firstPatientConfiguration = {
     repetitions: 10,
     series: 2,
@@ -345,7 +345,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   )
   assert.equal(invalidCognitiveConfiguration.status, 400)
   const unassignedConfiguration = await therapistClient(
-    `/api/therapist/patients/${patientProfileId}/exercises/antebrazo-supinacion/configuration`,
+    `/api/therapist/patients/${patientProfileId}/exercises/antebrazo-pronosupinacion/configuration`,
     {
       method: 'PUT',
       csrfToken: login.body.csrfToken,
@@ -435,7 +435,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
       baseVersion: savedVersions.body.currentVersion,
       exercises: [
         { exerciseId: 'hombro-elevacion-hacia-adelante', configuration: nextPlanConfiguration },
-        { exerciseId: 'antebrazo-supinacion', configuration: secondPatientConfiguration },
+        { exerciseId: 'antebrazo-pronosupinacion', configuration: secondPatientConfiguration },
       ],
     },
   })
@@ -456,9 +456,9 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   assert.equal((await therapistClient(`/api/therapist/patients/${randomUUID()}/plans`)).status, 404)
 
   const activePatientPlan = await patientClient('/api/patient/exercises')
-  assert.deepEqual(activePatientPlan.body.exerciseIds, ['antebrazo-supinacion', 'hombro-elevacion-hacia-adelante'])
+  assert.deepEqual(activePatientPlan.body.exerciseIds, ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'])
   assert.deepEqual(activePatientPlan.body.configurations, [
-    { exerciseId: 'antebrazo-supinacion', ...secondPatientConfiguration },
+    { exerciseId: 'antebrazo-pronosupinacion', ...secondPatientConfiguration },
     // Una configuración guardada sin intervalo (planes anteriores) se lee como 0 s.
     { exerciseId: 'hombro-elevacion-hacia-adelante', ...nextPlanConfiguration, intervalSeconds: 0 },
   ])
@@ -472,7 +472,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
   assert.equal(sessionPlan.plan_id, newPlan.body.plan.id)
   db.prepare('DELETE FROM session_records WHERE id = ?').run(newPlanSession.body.session.id)
 
-  const unassignedExercise = await patientClient('/api/patient/exercises/antebrazo-supinacion')
+  const unassignedExercise = await patientClient('/api/patient/exercises/antebrazo-pronosupinacion')
   assert.equal(unassignedExercise.status, 200)
   const deniedConfiguration = await patientClient(
     `/api/therapist/patients/${patientProfileId}/exercises/hombro-elevacion-hacia-adelante/configuration`,
