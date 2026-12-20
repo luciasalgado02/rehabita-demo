@@ -6,6 +6,9 @@ const speedRates = Object.freeze({
   media: 1,
   rápida: 1.25,
 })
+// La vuelta de las desviaciones de muñeca es la más corta (1,6 s a velocidad media): con ×0,75
+// quedaba en 2,1 s y no se sentía lenta. En «lenta» va a la mitad (3,2 s por vuelta).
+const wristDeviationSpeedRates = Object.freeze({ ...speedRates, lenta: 0.5 })
 
 export const exerciseAnimations = {
   'hombro-elevacion-hacia-adelante': {
@@ -106,7 +109,7 @@ export const exerciseAnimations = {
   },
   'muneca-desviaciones': {
     name: 'Desviaciones',
-    speedRates,
+    speedRates: wristDeviationSpeedRates,
     activity: {
       load: () => import('./activities/bufanda/index.js'),
       title: 'La bufanda del zorro',

@@ -85,7 +85,8 @@ test('every registered activity points to an exercise in the catalog and has its
     assert.equal(typeof activity.load, 'function')
     for (const key of ['title', 'intervalPrompt', 'completeTitle', 'endedTitle', 'rewardToast']) assert.ok(activity[key], `${id}.${key}`)
     assert.match(activity.rewardText(1), /^1 /)
-    assert.deepEqual(speedRates, { lenta: 0.75, media: 1, rápida: 1.25 })
+    const lenta = id === 'muneca-desviaciones' ? 0.5 : 0.75
+    assert.deepEqual(speedRates, { lenta, media: 1, rápida: 1.25 }, id)
   }
 })
 

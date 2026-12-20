@@ -86,6 +86,7 @@ Con eso ya funcionan la vista previa de la terapeuta, el reproductor del pacient
 
 La terapeuta asigna el ejercicio y define repeticiones, series, velocidad, intervalo y descanso. El paciente recibe esos valores en `configuration`.
 
+- Los ritmos están en `speedRates` (lenta ×0,75, media ×1, rápida ×1,25). Un ejercicio con una vuelta muy corta puede tener los suyos: Desviaciones usa lenta ×0,5, porque su vuelta dura 1,6 s.
 - `ExercisePlayer` aplica la velocidad **una sola vez**, al reloj del motor (`guideDriver.js`). La actividad no tiene que multiplicar por la velocidad.
 - Los intervalos y descansos corren en segundos reales en `ExercisePlayer`. La actividad no los ve.
 
