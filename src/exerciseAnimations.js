@@ -90,4 +90,18 @@ export const exerciseAnimations = {
       rewardText: (count) => `${count} ${count === 1 ? 'farol encendido' : 'faroles encendidos'}`,
     },
   },
+  'antebrazo-pronosupinacion': {
+    name: 'Pronosupinación',
+    speedRates,
+    activity: {
+      load: () => import('./activities/bahia/index.js'),
+      title: 'La bahía de los delfines',
+      intro: 'Un delfín busca a su grupo. ¿Lo acompañamos por la bahía?',
+      intervalPrompt: 'Empezá con la palma hacia abajo',
+      completeTitle: '¡El delfín encontró a su grupo!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Una boya más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'boya alcanzada' : 'boyas alcanzadas'}`,
+    },
+  },
 }

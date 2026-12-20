@@ -1,6 +1,6 @@
 # Cómo integrar la actividad 3D de un ejercicio nuevo
 
-Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales) y la noche de los faroles (puños). Seguila igual para el próximo ejercicio.
+Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales), la noche de los faroles (puños) y la bahía de los delfines (pronosupinación). Seguila igual para el próximo ejercicio.
 
 ## La regla principal
 
@@ -55,6 +55,7 @@ Usá como modelo:
 - `valle/index.js`: el caso más simple.
 - `puente/index.js`: igual al valle; la recompensa (un tramo del puente por vuelta) pasa a barra continua con más de 12 vueltas.
 - `faroles/index.js`: una sola mano en lugar del personaje; un farol por vuelta (si no entran, un farol grande y una tira de luces). Lo que no usa Three.js está en `lantern-fill.js`, `clips.js` y `hand.js`.
+- `bahia/index.js`: un antebrazo que gira; una boya por vuelta (con muchas, se ven solo las próximas). En la vista previa el delfín no avanza: `prepare` activa el avance. Lo que no usa Three.js está en `dolphin-state.js`, `clips.js` y `arm.js`.
 - `jardin/activity.js`: un escenario compartido por dos ejercicios, con un adaptador por bloque.
 - `muelle/index.js`: una actividad de generación anterior, que mueve los huesos cuadro a cuadro.
 
@@ -126,5 +127,6 @@ La amplitud y la permanencia de los prototipos **no** existen en el plan de Reha
 | `hombro-rotacion-externa` | El jardín · El vuelo de las alas | `jardin/` (mariposas) |
 | `hombro-extension` | El muelle de las luciérnagas | `muelle/` |
 | `mano-puños` | La noche de los faroles | `faroles/` |
+| `antebrazo-pronosupinacion` | La bahía de los delfines | `bahia/` |
 
-El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar.
+El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar, y la bahía muestra siempre el antebrazo derecho, el recorrido completo (palma abajo → palma arriba) y la permanencia de la ficha (0,7 s).
