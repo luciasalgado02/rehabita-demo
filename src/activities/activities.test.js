@@ -15,6 +15,12 @@ import * as bufanda from './bufanda/clips.js'
 import { threadState } from './bufanda/thread-state.js'
 import * as wrist from './bufanda/arm.js'
 import * as scarfFraming from './bufanda/framing.js'
+import * as coro from './coro/clips.js'
+import { birdState } from './coro/bird-state.js'
+import * as elbow from './coro/rig.js'
+import { sweepTimeFor } from './coro/sweep.js'
+import * as chorusFraming from './coro/framing.js'
+import { MELODY, MUSIC, chirpNoteFor, songFor } from './coro/melody.js'
 import { applyClipPose, createSkeleton, waypoints as puenteWaypoints } from './puente/poses.js'
 import { waypoints } from './jardin/poses.js'
 import * as gesture from './muelle/gesture.js'
@@ -32,6 +38,7 @@ test('each activity cycle starts and ends at rest, with the durations of the ref
     ['faroles P', faroles.cycleDuration(faroles.timingFor('P')), (t) => faroles.progressAt('P', t).s, 4],
     ['bahía D', bahia.cycleDuration(bahia.timingFor('D')), (t) => bahia.progressAt('D', t).shape, 2.5],
     ['bufanda M', bufanda.cycleDuration(bufanda.timingFor('M')), (t) => bufanda.progressAt('M', t).shape, 1.6],
+    ['coro C', coro.cycleDuration(coro.timingFor('C')), (t) => coro.progressAt('C', t).shape, 3.2],
   ]
   for (const [name, T, levelAt, expected] of cases) {
     assert.ok(Math.abs(T - expected) < 1e-9, `${name}: ${T}`)
@@ -72,6 +79,7 @@ test('every registered activity points to an exercise in the catalog and has its
   const withActivity = Object.entries(exerciseAnimations).filter(([, animation]) => animation.activity)
   assert.deepEqual(withActivity.map(([id]) => id).sort(), [
     'antebrazo-pronosupinacion',
+    'codo-flexoextension',
     'hombro-elevacion-hacia-adelante',
     'hombro-elevacion-laterales',
     'hombro-extension',
@@ -215,4 +223,49 @@ test('the scarf: one hand goes from the thumb side to the pinky side and back, a
     assert.ok(apart, `${width}×${height}: la bufanda no toca la mano`)
   }
   assert.equal(scarfFraming.firstRow(20, 12, 15), 4)
+})
+
+test('the chorus: the elbow bends to the shoulder in strict profile, and the bird follows the cycle', () => {
+  assert.deepEqual(coro.BLOCK_ORDER, ['C'])
+  assert.equal(coro.CLIPS.C.clipName, 'FlexoextensionCodo')
+  assert.equal(coro.promptAt('C', 'out'), 'Doblá el codo')
+  assert.equal(coro.promptAt('C', 'hold'), 'Quedate ahí un momento')
+  assert.equal(coro.promptAt('C', 'back'), 'Bajá la mano despacio')
+  // T = 2,40 + H: 3,2 s con la permanencia de la ficha y 2,4 s sin permanencia.
+  assert.ok(Math.abs(coro.cycleDuration(coro.timingFor('C', { hold: 0 })) - 2.4) < 1e-9)
+  // Recorrido base: de 10° (brazo al costado) a 140° (mano cerca del hombro); antebrazo horizontal
+  // (90°) a 0,67 s en la ida y a 2,53 s en el regreso.
+  const timing = coro.timingFor('C')
+  const range = coro.normalizeRange()
+  assert.deepEqual(coro.waypoints(range), [10, 140, 10])
+  assert.equal(coro.progressAt('C', 0.1, { timing, range }).theta, 10)
+  assert.equal(coro.progressAt('C', 1.6, { timing, range }).theta, 140)
+  assert.ok(Math.abs(coro.progressAt('C', 0.67, { timing, range }).theta - 90) < 3)
+  assert.ok(Math.abs(coro.progressAt('C', 2.53, { timing, range }).theta - 90) < 3)
+  // El pájaro: quieto al inicio, levanta la cabeza en la flexión, listo en la pausa y baja al final.
+  assert.deepEqual(birdState(0.1, timing), { lift: 0, ready: 0 })
+  assert.ok(birdState(0.7, timing).lift > 0.3)
+  assert.deepEqual(birdState(1.6, timing), { lift: 1, ready: 1 })
+  assert.ok(birdState(3.19, timing).lift < 0.01)
+  // El codo: el largo de los huesos no cambia y la flexión pedida es la lograda.
+  for (let theta = 5; theta <= 145; theta += 10) {
+    const sk = elbow.createSkeleton()
+    elbow.applyElbowPose(sk, theta, 'R')
+    const p = elbow.armPoints(sk, 'R')
+    assert.ok(Math.abs(p.shoulder.distanceTo(p.elbow) - elbow.UPPER_ARM) < 1e-6, `brazo a ${theta}°`)
+    assert.ok(Math.abs(p.elbow.distanceTo(p.wrist) - elbow.FOREARM) < 1e-6, `antebrazo a ${theta}°`)
+    assert.ok(sweepTimeFor(theta) >= 0 && sweepTimeFor(theta) <= 2.8)
+  }
+  // Cámara de perfil: el cuerpo entero entra y la rama no toca la figura en celular, tablet y escritorio.
+  for (const [width, height] of [[375, 420], [768, 560], [1280, 640]]) {
+    const f = chorusFraming.computeFraming({ width, height, side: 'derecha', insets: { top: 8, bottom: 8 } })
+    assert.ok(f.check.inside, `${width}×${height}: cuerpo entero`)
+    assert.equal(f.check.cornerHits, 0, `${width}×${height}: la rama no toca la figura`)
+  }
+  // Sonido: el canto de cada nota termina en la nota de la melodía; todo en do mayor.
+  assert.equal(MELODY.length, 8)
+  assert.equal(songFor(3).at(-1)[0], chirpNoteFor(3))
+  const pc = (f) => ((Math.round(12 * Math.log2(f / 261.63)) % 12) + 12) % 12
+  const notes = [...MUSIC.chords.flatMap(([bass, ch]) => [bass, ...ch]), ...MELODY.map(([f]) => f)]
+  for (const f of notes) assert.ok([0, 2, 4, 5, 7, 9, 11].includes(pc(f)), `${f} Hz`)
 })

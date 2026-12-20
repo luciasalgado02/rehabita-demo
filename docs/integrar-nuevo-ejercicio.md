@@ -1,6 +1,6 @@
 # Cómo integrar la actividad 3D de un ejercicio nuevo
 
-Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales), la noche de los faroles (puños), la bahía de los delfines (pronosupinación) y la bufanda del zorro (desviaciones de la muñeca). Seguila igual para el próximo ejercicio.
+Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales), la noche de los faroles (puños), la bahía de los delfines (pronosupinación), la bufanda del zorro (desviaciones de la muñeca) y el coro del amanecer (flexoextensión del codo). Seguila igual para el próximo ejercicio.
 
 ## La regla principal
 
@@ -12,7 +12,7 @@ La actividad no cuenta, no espera y no guarda. Hace solo esto:
 - avisa cuando termina el regreso completo;
 - muestra la recompensa que le indican.
 
-Del prototipo no se trae nada de esto: la pantalla de inicio, los usuarios, los registros, la navegación propia, el bucle de rutina (`routine.js`, `guide-loop.js`), los paneles de terapeuta ni el sonido.
+Del prototipo no se trae nada de esto: la pantalla de inicio, los usuarios, los registros, la navegación propia, el bucle de rutina (`routine.js`, `guide-loop.js`), los paneles de terapeuta ni el sonido. La única excepción es el sonido del coro del amanecer, que se pidió para ese ejercicio: la actividad lo sintetiza y `ExercisePlayer` le avisa cuándo suena (ver `setSound`).
 
 ## 1. Copiar la actividad
 
@@ -49,6 +49,7 @@ Creá `src/activities/<actividad>/index.js` con dos exportaciones: `cycleSeconds
 | `prepare({ totalCycles })` | Arma una recompensa por vuelta asignada. Solo se llama en una sesión real. |
 | `reward(index)` | Muestra la recompensa número `index`. Se llama una vez por vuelta contada. |
 | `setReducedMotion(v)`, `resize()` | Se pasan directo a la escena. |
+| `setSound({ active, muted })` | (Opcional, solo si la entrada tiene `sound: true`.) `active`: la sesión corre, también en intervalos y descansos, sin pausa y sin terminar. `muted`: el paciente silenció el sonido con el botón del reproductor. La actividad libera el audio en `stage.dispose()`. |
 
 Usá como modelo:
 
@@ -57,6 +58,7 @@ Usá como modelo:
 - `faroles/index.js`: una sola mano en lugar del personaje; un farol por vuelta (si no entran, un farol grande y una tira de luces). Lo que no usa Three.js está en `lantern-fill.js`, `clips.js` y `hand.js`.
 - `bahia/index.js`: un antebrazo que gira; una boya por vuelta (con muchas, se ven solo las próximas). En la vista previa el delfín no avanza: `prepare` activa el avance. Lo que no usa Three.js está en `dolphin-state.js`, `clips.js` y `arm.js`.
 - `bufanda/index.js`: una mano vista desde arriba que va del lado del pulgar al del meñique, con el antebrazo quieto; una franja de bufanda por vuelta y, con la última, el zorro se la pone (`celebrate`). La mano de apoyo de la escena se carga solo si se pide. Lo que no usa Three.js está en `thread-state.js`, `clips.js` y `arm.js`.
+- `coro/index.js`: el personaje entero de perfil estricto (cámara fija del lado del codo); un pájaro en una rama suma una nota por vuelta y, con la última, todas cantan juntas. Es la única con sonido: canto en cada nota, música suave de fondo y la melodía completa al final (`melody.js`). Lo que no usa Three.js está en `bird-state.js`, `clips.js`, `sweep.js` y `melody.js`.
 - `jardin/activity.js`: un escenario compartido por dos ejercicios, con un adaptador por bloque.
 - `muelle/index.js`: una actividad de generación anterior, que mueve los huesos cuadro a cuadro.
 
@@ -80,7 +82,7 @@ En `src/exerciseAnimations.js`, agregá la entrada con el **mismo id** que tiene
 },
 ```
 
-Con eso ya funcionan la vista previa de la terapeuta, el reproductor del paciente y el progreso. No hace falta tocar `App.jsx` ni el servidor.
+Con eso ya funcionan la vista previa de la terapeuta, el reproductor del paciente y el progreso. Si la actividad tiene sonido, agregá `sound: true` a `activity`: el reproductor muestra el botón «Silenciar» y llama a `setSound` (la vista previa queda en silencio). No hace falta tocar `App.jsx` ni el servidor.
 
 ## 4. Cómo llega la configuración
 
@@ -131,5 +133,6 @@ La amplitud y la permanencia de los prototipos **no** existen en el plan de Reha
 | `mano-puños` | La noche de los faroles | `faroles/` |
 | `antebrazo-pronosupinacion` | La bahía de los delfines | `bahia/` |
 | `muneca-desviaciones` | La bufanda del zorro | `bufanda/` |
+| `codo-flexoextension` | El coro del amanecer | `coro/` |
 
-El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar, y la bahía muestra siempre el antebrazo derecho, el recorrido completo (palma abajo → palma arriba) y la permanencia de la ficha (0,7 s). La bufanda muestra siempre la muñeca derecha, el antebrazo apoyado (sin mano de apoyo), el recorrido de la ficha (15° hacia el pulgar y 25° hacia el meñique), la permanencia de la ficha (0,3 s) y la lana mostaza y roja. Como `ExercisePlayer` no le avisa a la actividad cuándo empieza el descanso entre series, el zorro no se prueba la bufanda en ese momento, como sí hace en el prototipo.
+El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar, y la bahía muestra siempre el antebrazo derecho, el recorrido completo (palma abajo → palma arriba) y la permanencia de la ficha (0,7 s). La bufanda muestra siempre la muñeca derecha, el antebrazo apoyado (sin mano de apoyo), el recorrido de la ficha (15° hacia el pulgar y 25° hacia el meñique), la permanencia de la ficha (0,3 s) y la lana mostaza y roja. Como `ExercisePlayer` no le avisa a la actividad cuándo empieza el descanso entre series, el zorro no se prueba la bufanda en ese momento, como sí hace en el prototipo. El coro muestra siempre el codo derecho, el recorrido base de la ficha (de 10° a 140° de flexión) y la permanencia de la ficha (0,8 s); la melodía final suena sola con la última nota (en el prototipo se ofrecía después de guardar) y se corta con «Silenciar» o al salir.

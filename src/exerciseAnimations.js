@@ -121,4 +121,20 @@ export const exerciseAnimations = {
       rewardText: (count) => `${count} ${count === 1 ? 'franja tejida' : 'franjas tejidas'}`,
     },
   },
+  'codo-flexoextension': {
+    name: 'Flexoextensión',
+    speedRates,
+    activity: {
+      load: () => import('./activities/coro/index.js'),
+      title: 'El coro del amanecer',
+      intro: 'Ya sale el sol. ¿Hacemos cantar al bosque?',
+      intervalPrompt: 'Dejá el brazo al costado',
+      completeTitle: '¡El bosque ya canta!',
+      endedTitle: 'Guardamos tu recorrido. Podés descansar',
+      rewardToast: '¡Una nota más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'nota' : 'notas'} en el coro`,
+      // Con sonido: canto del pájaro en cada nota, música suave de fondo y botón para silenciar.
+      sound: true,
+    },
+  },
 }

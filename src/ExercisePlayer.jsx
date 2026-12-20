@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Pause, Play, Square } from 'lucide-react'
+import { CheckCircle2, Pause, Play, Square, Volume2, VolumeX } from 'lucide-react'
 import { apiRequest } from './api'
 import { closeActivityInterval, getActivityMilliseconds } from './exerciseActivity'
 import {
@@ -20,6 +20,22 @@ import {
 const ActivityStage = lazy(() => import('./activities/ActivityStage'))
 const WAIT_TICK_MILLISECONDS = 100
 const REWARD_TOAST_MILLISECONDS = 1500
+// Las actividades con sonido recuerdan, en este equipo, si el paciente lo silenció.
+const SOUND_MUTED_KEY = 'rehabita:activity-sound-muted'
+function readSoundMuted() {
+  try {
+    return window.localStorage.getItem(SOUND_MUTED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function saveSoundMuted(muted) {
+  try {
+    window.localStorage.setItem(SOUND_MUTED_KEY, muted ? '1' : '0')
+  } catch {
+    // Sin almacenamiento: vale solo para esta sesión.
+  }
+}
 
 export default function ExercisePlayer({ exercise, configuration, preview = false, onBack, onFinish }) {
   const animation = exerciseAnimations[exercise.id]
@@ -37,6 +53,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const [isActivityReady, setIsActivityReady] = useState(false)
   const [rewardToast, setRewardToast] = useState(null)
   const [endedEarly, setEndedEarly] = useState(false)
+  const [isSoundMuted, setIsSoundMuted] = useState(readSoundMuted)
   const videoRef = useRef(null)
   const videoEndedRef = useRef(false)
   const progressRef = useRef(progress)
@@ -466,6 +483,16 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const isWaiting = progress.phase === 'rest' || progress.phase === 'interval'
   const waitSeconds = Math.ceil(progress.remainingSeconds)
   const activityRunning = isActivityReady && Boolean(sessionId) && progress.phase === 'playing' && !isPaused && !endedEarly
+  // La música de fondo sigue la sesión (también en intervalos y descansos) y se apaga en pausa y al final.
+  const activitySound = activity?.sound
+    ? { active: isActivityReady && Boolean(sessionId) && !isPaused && !isFinished, muted: isSoundMuted }
+    : null
+  const toggleSound = () => {
+    setIsSoundMuted((value) => {
+      saveSoundMuted(!value)
+      return !value
+    })
+  }
   const activityStatus = !isActivityReady
     ? 'Preparando la animación…'
     : progress.phase === 'complete'
@@ -498,6 +525,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                   running={activityRunning}
                   speedRate={speedRate}
                   totalCycles={totalRepetitions}
+                  sound={activitySound}
                   ariaLabel={`${animation.name}: ${activity.title}`}
                   onReady={({ cycleSeconds }) => {
                     initializeCognitiveSchedule(cycleSeconds)
@@ -592,6 +620,18 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
           <PatientReportCard maxRepetitions={totalRepetitions} onSubmit={submitPatientReport} />
         )}
         <div className="exercise-player-actions">
+          {activity?.sound && (
+            <button
+              type="button"
+              className="exercise-sound-button"
+              onClick={toggleSound}
+              aria-pressed={isSoundMuted}
+              aria-label={isSoundMuted ? 'Activar el sonido' : 'Silenciar el sonido'}
+            >
+              {isSoundMuted ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
+              {isSoundMuted ? 'Activar sonido' : 'Silenciar'}
+            </button>
+          )}
           {!isFinished && (
             <button type="button" className="primary-button" onClick={isPaused ? resume : pause} disabled={!sessionId}>
               {isPaused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}

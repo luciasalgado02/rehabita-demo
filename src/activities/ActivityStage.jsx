@@ -12,6 +12,7 @@ export default function ActivityStage({
   running = false,
   speedRate = 1,
   totalCycles = 0,
+  sound = null,
   ariaLabel,
   onCycleComplete,
   onPlayingChange,
@@ -93,6 +94,15 @@ export default function ActivityStage({
   useEffect(() => {
     instanceRef.current?.driver.setSpeed(speedRate)
   }, [speedRate, ready])
+
+  // Sonido de la actividad (solo en la sesión real y si la actividad lo tiene): si la sesión corre y
+  // si el paciente lo silenció.
+  const soundActive = Boolean(sound?.active)
+  const soundMuted = Boolean(sound?.muted)
+  useEffect(() => {
+    if (!ready || mode !== 'session' || !sound) return
+    instanceRef.current?.activity.setSound?.({ active: soundActive, muted: soundMuted })
+  }, [ready, mode, sound, soundActive, soundMuted])
 
   useEffect(() => {
     cycleKeyRef.current = cycleKey
