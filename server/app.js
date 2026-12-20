@@ -341,7 +341,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
       )
       ORDER BY plan_exercises.exercise_id
     `, [patientId])
-    return rows.map(({ id }) => id)
+    // Un ejercicio que salió del catálogo (p. ej. Disociación digital) queda guardado en las
+    // versiones anteriores, pero ya no se asigna ni se muestra.
+    return rows.map(({ id }) => id).filter((id) => exercisesById.has(id))
   }
 
   async function getPlanExerciseConfigurations(patientId, therapistId) {
@@ -366,7 +368,9 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         AND plan_exercises.repetitions IS NOT NULL
       ORDER BY plan_exercises.exercise_id
     `, [patientId, therapistId ?? null])
-    return rows.map((row) => ({ exerciseId: row.exerciseId, ...getExerciseConfiguration(row) }))
+    return rows
+      .filter((row) => exercisesById.has(row.exerciseId))
+      .map((row) => ({ exerciseId: row.exerciseId, ...getExerciseConfiguration(row) }))
   }
 
   app.get('/api/auth/csrf', (req, res, next) => {

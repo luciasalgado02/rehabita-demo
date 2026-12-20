@@ -261,6 +261,21 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     body: { exerciseIds: ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'] },
   })
   assert.deepEqual(secondPatientExpandedPlan.body.exerciseIds, ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'])
+  // Disociación digital salió del catálogo: si una planificación guardada la tiene, no se muestra
+  // (la fila queda en la base) y ya no se puede asignar.
+  const latestSecondPlanId = db.prepare('SELECT id FROM plans WHERE patient_id = ? ORDER BY version_number DESC LIMIT 1').get(created.body.patient.id).id
+  const planExerciseColumns = db.prepare('PRAGMA table_info(plan_exercises)').all().map(({ name }) => name).filter((name) => name !== 'id' && name !== 'exercise_id')
+  db.prepare(`INSERT INTO plan_exercises (exercise_id, ${planExerciseColumns.join(', ')})
+    SELECT 'mano-disociacion-digital', ${planExerciseColumns.join(', ')} FROM plan_exercises WHERE plan_id = ? LIMIT 1`).run(latestSecondPlanId)
+  const planWithRemovedExercise = await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`)
+  assert.deepEqual(planWithRemovedExercise.body.exerciseIds, ['antebrazo-pronosupinacion', 'hombro-elevacion-hacia-adelante'])
+  assert.ok(planWithRemovedExercise.body.configurations.every(({ exerciseId }) => exerciseId !== 'mano-disociacion-digital'))
+  assert.equal((await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`, {
+    method: 'PUT',
+    csrfToken: login.body.csrfToken,
+    body: { exerciseIds: ['mano-disociacion-digital'] },
+  })).status, 400)
+  db.prepare("DELETE FROM plan_exercises WHERE exercise_id = 'mano-disociacion-digital'").run()
   let firstPatientConfiguration = {
     repetitions: 10,
     series: 2,

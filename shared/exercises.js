@@ -36,7 +36,6 @@ export const exerciseCategories = [
     title: 'Mano',
     items: [
       { id: 'mano-puños', name: 'Puños' },
-      { id: 'mano-disociacion-digital', name: 'Disociación digital' },
       { id: 'mano-prensiones', name: 'Prensiones' }
     ]
   },
