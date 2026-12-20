@@ -7,12 +7,14 @@ import {
   createCognitiveQuestionSchedule,
   getCognitiveQuestionCountProblem,
   getCognitiveQuestionTimeFit,
+  encodeCognitiveStimulation,
+  isValidCognitiveQuestionSeconds,
+  storedCognitiveStimulation,
   getCognitiveQuestionTimeWarning,
   repetitionEndSeconds,
   getMaximumCognitiveQuestions,
   isValidCognitiveQuestionCount,
   selectCognitiveQuestions,
-  storedCognitiveQuestionCount,
 } from './cognitive-stimulation.js'
 
 // Generador con semilla (mulberry32) para que la prueba sea repetible.
@@ -41,13 +43,13 @@ test('the question count is a whole number from 1 to 10, and older intensities s
   assert.ok(isValidCognitiveQuestionCount(1))
   assert.ok(isValidCognitiveQuestionCount(10))
   for (const value of [0, 11, 2.5, '3', null, undefined]) assert.equal(isValidCognitiveQuestionCount(value), false)
-  assert.equal(storedCognitiveQuestionCount('4'), 4)
-  assert.equal(storedCognitiveQuestionCount(7), 7)
-  assert.equal(storedCognitiveQuestionCount('baja'), 1)
-  assert.equal(storedCognitiveQuestionCount('media'), 2)
-  assert.equal(storedCognitiveQuestionCount('alta'), 4)
-  assert.equal(storedCognitiveQuestionCount(null), 2)
-  assert.equal(storedCognitiveQuestionCount('99'), 2)
+  assert.equal(storedCognitiveStimulation('4').questionCount, 4)
+  assert.equal(storedCognitiveStimulation(7).questionCount, 7)
+  assert.equal(storedCognitiveStimulation('baja').questionCount, 1)
+  assert.equal(storedCognitiveStimulation('media').questionCount, 2)
+  assert.equal(storedCognitiveStimulation('alta').questionCount, 4)
+  assert.equal(storedCognitiveStimulation(null).questionCount, 2)
+  assert.equal(storedCognitiveStimulation('99').questionCount, 2)
 })
 
 test('a count that does not fit the exercise is reported, never changed silently', () => {
@@ -101,7 +103,7 @@ test('the form warns when the exercise is too short to read every question, with
   assert.deepEqual([1, 2, 3, 4].map((k) => repetitionEndSeconds(short, 8, k)), [8, 18, 32, 42])
   assert.deepEqual(getCognitiveQuestionTimeFit(short, 8), { fit: 1, durationSeconds: 42 })
   assert.equal(getCognitiveQuestionTimeWarning(short, 8, 1), null)
-  assert.match(getCognitiveQuestionTimeWarning(short, 8, 3), /dura unos 42 s.*30 s en pantalla.*solo se llega a leer 1 de las 3/)
+  assert.match(getCognitiveQuestionTimeWarning(short, 8, 3), /dura unos 42 s.*30 s en pantalla.*solo se llega a leer 1 de las 3.*bajar la cantidad o los segundos/)
   // 10 × 2 a 4 s por vuelta, intervalo 1 s y descanso 20 s: 118 s, entran 3.
   const long = { repetitions: 10, series: 2, intervalSeconds: 1, restSeconds: 20 }
   assert.deepEqual(getCognitiveQuestionTimeFit(long, 4), { fit: 3, durationSeconds: 118 })
@@ -118,7 +120,7 @@ test('with a known repetition time, questions start at least 30 seconds apart', 
     const schedule = createCognitiveQuestionSchedule(configuration, 4, seeded(seed), 4)
     assert.ok(schedule.length >= 1 && schedule.length <= 4)
     const times = schedule.map((k) => repetitionEndSeconds(configuration, 4, k))
-    assert.ok(times.every((t, i) => i === 0 || t - times[i - 1] >= COGNITIVE_QUESTION_DURATION_SECONDS), `semilla ${seed}: ${times}`)
+    assert.ok(times.every((t, i) => i === 0 || t - times[i - 1] >= COGNITIVE_QUESTION_DURATION_SECONDS + 1), `semilla ${seed}: ${times}`)
     assert.ok(schedule.every((k) => k >= 1 && k <= 29))
     const end = repetitionEndSeconds(configuration, 4, 30)
     assert.ok(times.every((t) => t + COGNITIVE_QUESTION_DURATION_SECONDS <= end), 'cada una se lee entera')
@@ -136,4 +138,29 @@ test('with a known repetition time, questions start at least 30 seconds apart', 
   // Si no entran, se agendan solo las que tienen sus 30 s (nunca dos encimadas).
   const short = createCognitiveQuestionSchedule({ repetitions: 2, series: 2, intervalSeconds: 2, restSeconds: 6 }, 3, seeded(5), 8)
   assert.ok(short.length >= 1 && short.length <= 2)
+})
+
+test('seconds per question are chosen per exercise and stored with the count', () => {
+  assert.ok(isValidCognitiveQuestionSeconds(5) && isValidCognitiveQuestionSeconds(120))
+  assert.ok(!isValidCognitiveQuestionSeconds(4) && !isValidCognitiveQuestionSeconds(121) && !isValidCognitiveQuestionSeconds(7.5))
+  assert.equal(encodeCognitiveStimulation({ questionCount: 3, questionSeconds: 45 }), '3:45')
+  assert.deepEqual(storedCognitiveStimulation('3:45'), { questionCount: 3, questionSeconds: 45 })
+  // Valores guardados antes: solo cantidad o intensidad, con 30 s.
+  assert.deepEqual(storedCognitiveStimulation('3'), { questionCount: 3, questionSeconds: 30 })
+  assert.deepEqual(storedCognitiveStimulation('alta'), { questionCount: 4, questionSeconds: 30 })
+  assert.deepEqual(storedCognitiveStimulation(null), { questionCount: 2, questionSeconds: 30 })
+  // Con menos segundos por pregunta entran más en el mismo ejercicio.
+  const short = { repetitions: 2, series: 2, intervalSeconds: 2, restSeconds: 6 }
+  assert.equal(getCognitiveQuestionTimeFit(short, 8, 30).fit, 1)
+  // 9 s: la primera (a los 8 s) se cierra a los 17 s, 1 s antes de que toque la segunda (18 s).
+  assert.equal(getCognitiveQuestionTimeFit(short, 8, 9).fit, 3)
+  assert.equal(getCognitiveQuestionTimeWarning(short, 8, 3, 9), null)
+  // 10 s: la primera se cierra justo cuando tocaría la segunda; sin margen no entran las 3.
+  assert.equal(getCognitiveQuestionTimeFit(short, 8, 10).fit, 2)
+  assert.match(getCognitiveQuestionTimeWarning(short, 8, 3, 10), /solo se llegan a leer 2 de las 3/)
+  assert.match(getCognitiveQuestionTimeWarning(short, 8, 3, 20), /queda 20 s en pantalla/)
+  for (let seed = 1; seed <= 100; seed += 1) {
+    const schedule = createCognitiveQuestionSchedule(short, 3, seeded(seed), 8, 9)
+    assert.deepEqual(schedule, [1, 2, 3])
+  }
 })

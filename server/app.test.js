@@ -285,6 +285,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     cognitiveStimulation: {
       enabled: true,
       questionCount: 4,
+      questionSeconds: 45,
     },
   }
   const saveFirstPatientConfiguration = await therapistClient(
@@ -322,6 +323,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     cognitiveStimulation: {
       enabled: false,
       questionCount: 2,
+      questionSeconds: 30,
     },
   }
   const saveSecondPatientConfiguration = await therapistClient(
@@ -357,6 +359,34 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     }
   )
   assert.equal(invalidCognitiveConfiguration.status, 400)
+  for (const questionSeconds of [4, 121, 12.5, '30']) {
+    const invalidSecondsConfiguration = await therapistClient(
+      `/api/therapist/patients/${patientProfileId}/exercises/hombro-elevacion-hacia-adelante/configuration`,
+      {
+        method: 'PUT',
+        csrfToken: login.body.csrfToken,
+        body: { ...firstPatientConfiguration, cognitiveStimulation: { ...firstPatientConfiguration.cognitiveStimulation, questionSeconds } },
+      }
+    )
+    assert.equal(invalidSecondsConfiguration.status, 400, `segundos ${questionSeconds}`)
+  }
+  // Sin segundos (cliente anterior) se guardan 30 s por pregunta.
+  const withoutSeconds = await therapistClient(
+    `/api/therapist/patients/${created.body.patient.id}/exercises/hombro-elevacion-hacia-adelante/configuration`,
+    {
+      method: 'PUT',
+      csrfToken: login.body.csrfToken,
+      body: { ...secondPatientConfiguration, cognitiveStimulation: { enabled: true, questionCount: 3 } },
+    }
+  )
+  assert.equal(withoutSeconds.status, 200)
+  const storedWithoutSeconds = (await therapistClient(`/api/therapist/patients/${created.body.patient.id}/exercises`)).body.configurations
+    .find(({ exerciseId }) => exerciseId === 'hombro-elevacion-hacia-adelante')
+  assert.deepEqual(storedWithoutSeconds.cognitiveStimulation, { enabled: true, questionCount: 3, questionSeconds: 30 })
+  await therapistClient(
+    `/api/therapist/patients/${created.body.patient.id}/exercises/hombro-elevacion-hacia-adelante/configuration`,
+    { method: 'PUT', csrfToken: login.body.csrfToken, body: secondPatientConfiguration }
+  )
   const unassignedConfiguration = await therapistClient(
     `/api/therapist/patients/${patientProfileId}/exercises/antebrazo-pronosupinacion/configuration`,
     {
@@ -438,6 +468,7 @@ test('therapist creates patients with 5-to-12-character passwords and duplicate 
     cognitiveStimulation: {
       enabled: true,
       questionCount: 5,
+      questionSeconds: 20,
     },
   }
   const newPlan = await therapistClient(`/api/therapist/patients/${patientProfileId}/plans`, {

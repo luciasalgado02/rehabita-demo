@@ -6,8 +6,10 @@ import { hashPassword, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, verifyPassword 
 import { exercisesById } from '../shared/exercises.js'
 import {
   COGNITIVE_CATEGORIES,
+  encodeCognitiveStimulation,
   isValidCognitiveQuestionCount,
-  storedCognitiveQuestionCount,
+  isValidCognitiveQuestionSeconds,
+  storedCognitiveStimulation,
 } from '../shared/cognitive-stimulation.js'
 import { isValidIntervalSeconds, isValidPatientReport, isValidSessionReview } from '../shared/session-report.js'
 import {
@@ -85,12 +87,14 @@ function isValidAppointmentInput(body) {
 
 function isValidExerciseConfiguration(body) {
   const cognitiveStimulation = body?.cognitiveStimulation
-  // Estimulación cognitiva de este ejercicio: activada o no y cuántas preguntas (1 a 10). Que la
+  // Estimulación cognitiva de este ejercicio: activada o no, cuántas preguntas (1 a 10) y cuántos
+  // segundos queda cada una en pantalla (5 a 120; si no viene, 30). Que la
   // cantidad entre en las repeticiones lo controla el formulario de la terapeuta; acá no se rechaza,
   // para que una planificación anterior (con intensidad) se pueda volver a guardar.
   const validCognitiveStimulation = cognitiveStimulation === undefined ||
     cognitiveStimulation && typeof cognitiveStimulation.enabled === 'boolean' &&
-    isValidCognitiveQuestionCount(cognitiveStimulation.questionCount)
+    isValidCognitiveQuestionCount(cognitiveStimulation.questionCount) &&
+    (cognitiveStimulation.questionSeconds === undefined || isValidCognitiveQuestionSeconds(cognitiveStimulation.questionSeconds))
 
   return validCognitiveStimulation &&
     body && Number.isInteger(body.repetitions) && body.repetitions >= 1 && body.repetitions <= 1000 &&
@@ -109,7 +113,7 @@ function getExerciseConfiguration(row) {
     intervalSeconds: Number(row.intervalSeconds ?? 0),
     cognitiveStimulation: {
       enabled: row.cognitiveEnabled === true || row.cognitiveEnabled === 1,
-      questionCount: storedCognitiveQuestionCount(row.cognitiveIntensity),
+      ...storedCognitiveStimulation(row.cognitiveIntensity),
     },
   }
 }
@@ -318,8 +322,8 @@ export function createApiApp({ db, sessionSecret, production = false } = {}) {
         configuration?.speed ?? null,
         configuration?.restSeconds ?? null,
         cognitiveStimulation?.enabled ? 1 : 0,
-        // La cantidad de preguntas se guarda en la columna que antes guardaba la intensidad.
-        String(cognitiveStimulation?.questionCount ?? storedCognitiveQuestionCount(null)),
+        // Cantidad y segundos por pregunta («3:45») en la columna que antes guardaba la intensidad.
+        encodeCognitiveStimulation(cognitiveStimulation),
         JSON.stringify([...COGNITIVE_CATEGORY_IDS]),
         configuration ? configuration.intervalSeconds ?? 0 : null,
       ])

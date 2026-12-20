@@ -70,7 +70,9 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const cognitiveScheduleRef = useRef(null)
   const cognitiveNextIndexRef = useRef(0)
   const cognitiveQuestionRef = useRef(null)
-  const cognitiveQuestionRemainingRef = useRef(COGNITIVE_QUESTION_DURATION_SECONDS * 1000)
+  // Segundos que la terapeuta eligió para cada pregunta de este ejercicio (30 s si no hay dato).
+  const cognitiveQuestionSeconds = configuration?.cognitiveStimulation?.questionSeconds || COGNITIVE_QUESTION_DURATION_SECONDS
+  const cognitiveQuestionRemainingRef = useRef(cognitiveQuestionSeconds * 1000)
   const cognitiveQuestionIdRef = useRef(0)
   const cognitiveQuestionDismissalRef = useRef(null)
   const rewardToastTimerRef = useRef(null)
@@ -350,7 +352,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
     const cognitive = configuration?.cognitiveStimulation
     if (!cognitive?.enabled || cognitiveScheduleRef.current !== null) return
     const repetitionSeconds = Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? cycleSeconds / speedRate : 0
-    const moments = createCognitiveQuestionSchedule(configuration, cognitive.questionCount, Math.random, repetitionSeconds)
+    const moments = createCognitiveQuestionSchedule(configuration, cognitive.questionCount, Math.random, repetitionSeconds, cognitiveQuestionSeconds)
     const questions = selectCognitiveQuestions(moments.length)
     cognitiveScheduleRef.current = moments.map((completedRepetitions, index) => ({
       completedRepetitions,
@@ -403,7 +405,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
         }
         const question = { id: ++cognitiveQuestionIdRef.current, text: scheduledPrompt.question }
         cognitiveQuestionRef.current = question
-        cognitiveQuestionRemainingRef.current = COGNITIVE_QUESTION_DURATION_SECONDS * 1000
+        cognitiveQuestionRemainingRef.current = cognitiveQuestionSeconds * 1000
         setCognitiveQuestion(question)
         setIsQuestionDismissing(false)
       }

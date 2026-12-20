@@ -12,6 +12,8 @@ import { formatConfigurationSummary } from './exerciseConfigurationSummary'
 import { exerciseCategories } from '../shared/exercises'
 import {
   COGNITIVE_QUESTION_COUNT_LIMITS,
+  COGNITIVE_QUESTION_DURATION_SECONDS,
+  COGNITIVE_QUESTION_SECONDS_LIMITS,
   DEFAULT_COGNITIVE_QUESTION_COUNT,
   getCognitiveQuestionCountProblem,
   getCognitiveQuestionTimeWarning,
@@ -1182,9 +1184,10 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     intervalSeconds: configuration?.intervalSeconds?.toString() || '0',
     cognitiveEnabled: configuration?.cognitiveStimulation?.enabled === true,
     cognitiveQuestionCount: String(configuration?.cognitiveStimulation?.questionCount ?? DEFAULT_COGNITIVE_QUESTION_COUNT),
+    cognitiveQuestionSeconds: String(configuration?.cognitiveStimulation?.questionSeconds ?? COGNITIVE_QUESTION_DURATION_SECONDS),
   }))
   const [error, setError] = useState('')
-  // Aviso si el ejercicio dura poco para leer todas las preguntas (30 s cada una). Solo para los
+  // Aviso si el ejercicio dura poco para leer todas las preguntas (con los segundos elegidos). Solo para los
   // ejercicios con actividad 3D, que tienen una vuelta de duración conocida; no impide guardar.
   const animation = exerciseAnimations[exercise.id]
   const cycleSeconds = animation?.activity?.cycleSeconds
@@ -1195,7 +1198,7 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
       series: Number(form.series),
       intervalSeconds: Number(form.intervalSeconds || 0),
       restSeconds: Number(form.restSeconds || 0),
-    }, cycleSeconds / speedRate, Number(form.cognitiveQuestionCount))
+    }, cycleSeconds / speedRate, Number(form.cognitiveQuestionCount), Number(form.cognitiveQuestionSeconds))
     : null
 
   useEffect(() => {
@@ -1212,8 +1215,12 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     const repetitions = Number(form.repetitions)
     const series = Number(form.series)
     const questionCount = Number(form.cognitiveQuestionCount)
+    const questionSeconds = Number(form.cognitiveQuestionSeconds)
+    const validSeconds = Number.isInteger(questionSeconds) && questionSeconds >= COGNITIVE_QUESTION_SECONDS_LIMITS.min &&
+      questionSeconds <= COGNITIVE_QUESTION_SECONDS_LIMITS.max
     if (form.cognitiveEnabled) {
-      const problem = getCognitiveQuestionCountProblem({ repetitions, series }, questionCount)
+      const problem = getCognitiveQuestionCountProblem({ repetitions, series }, questionCount) ||
+        (validSeconds ? null : `Elegí entre ${COGNITIVE_QUESTION_SECONDS_LIMITS.min} y ${COGNITIVE_QUESTION_SECONDS_LIMITS.max} segundos por pregunta.`)
       if (problem) {
         setError(problem)
         return
@@ -1232,6 +1239,7 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
             questionCount <= COGNITIVE_QUESTION_COUNT_LIMITS.max
             ? questionCount
             : DEFAULT_COGNITIVE_QUESTION_COUNT,
+          questionSeconds: validSeconds ? questionSeconds : COGNITIVE_QUESTION_DURATION_SECONDS,
         },
       })
     } catch (requestError) {
@@ -1343,6 +1351,19 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
                 disabled={!form.cognitiveEnabled}
                 value={form.cognitiveQuestionCount}
                 onChange={(event) => setForm((current) => ({ ...current, cognitiveQuestionCount: event.target.value }))}
+              />
+            </label>
+            <label className="exercise-cognitive-count">
+              Segundos en pantalla por pregunta
+              <input
+                type="number"
+                min={COGNITIVE_QUESTION_SECONDS_LIMITS.min}
+                max={COGNITIVE_QUESTION_SECONDS_LIMITS.max}
+                step="1"
+                required={form.cognitiveEnabled}
+                disabled={!form.cognitiveEnabled}
+                value={form.cognitiveQuestionSeconds}
+                onChange={(event) => setForm((current) => ({ ...current, cognitiveQuestionSeconds: event.target.value }))}
               />
             </label>
             {cognitiveTimeWarning && <p className="exercise-cognitive-warning" role="status">{cognitiveTimeWarning}</p>}
