@@ -11,6 +11,10 @@ import * as bahia from './bahia/clips.js'
 import { dolphinState } from './bahia/dolphin-state.js'
 import * as arm from './bahia/arm.js'
 import { computeFraming, bayLayout } from './bahia/framing.js'
+import * as bufanda from './bufanda/clips.js'
+import { threadState } from './bufanda/thread-state.js'
+import * as wrist from './bufanda/arm.js'
+import * as scarfFraming from './bufanda/framing.js'
 import { applyClipPose, createSkeleton, waypoints as puenteWaypoints } from './puente/poses.js'
 import { waypoints } from './jardin/poses.js'
 import * as gesture from './muelle/gesture.js'
@@ -27,6 +31,7 @@ test('each activity cycle starts and ends at rest, with the durations of the ref
     ['puente L', puente.cycleDuration(puente.timingFor('L')), (t) => puente.progressAt('L', t).s, 6.5],
     ['faroles P', faroles.cycleDuration(faroles.timingFor('P')), (t) => faroles.progressAt('P', t).s, 4],
     ['bahía D', bahia.cycleDuration(bahia.timingFor('D')), (t) => bahia.progressAt('D', t).shape, 2.5],
+    ['bufanda M', bufanda.cycleDuration(bufanda.timingFor('M')), (t) => bufanda.progressAt('M', t).shape, 1.6],
   ]
   for (const [name, T, levelAt, expected] of cases) {
     assert.ok(Math.abs(T - expected) < 1e-9, `${name}: ${T}`)
@@ -73,6 +78,7 @@ test('every registered activity points to an exercise in the catalog and has its
     'hombro-rotacion-externa',
     'hombro-rotacion-interna',
     'mano-puños',
+    'muneca-desviaciones',
   ])
   for (const [id, { activity, speedRates }] of withActivity) {
     assert.ok(catalog.has(id), id)
@@ -166,4 +172,46 @@ test('the bay: one forearm turns palm down, palm up and back, and the dolphin fo
     assert.ok(f.handRect.minX >= -1 && f.handRect.maxX <= 1 && f.handRect.maxY <= 1, `${width}×${height}`)
     assert.ok(b.band.y0 > f.rangeRect.maxY, `${width}×${height}`)
   }
+})
+
+test('the scarf: one hand goes from the thumb side to the pinky side and back, and the thread follows the cycle', () => {
+  assert.deepEqual(bufanda.BLOCK_ORDER, ['M'])
+  assert.equal(bufanda.CLIPS.M.clipName, 'DesviacionesMuneca')
+  assert.equal(bufanda.promptAt('M', 'out'), 'Mové la mano hacia el meñique')
+  assert.equal(bufanda.promptAt('M', 'hold'), 'Quedate ahí un momento')
+  assert.equal(bufanda.promptAt('M', 'back'), 'Volvé hacia el pulgar')
+  // T = 1,30 + H: 1,6 s con la permanencia de la ficha y 1,3 s sin permanencia.
+  assert.ok(Math.abs(bufanda.cycleDuration(bufanda.timingFor('M', { hold: 0 })) - 1.3) < 1e-9)
+  // Recorrido de la ficha: 15° hacia el pulgar y 25° hacia el meñique; el meñique en la permanencia.
+  const timing = bufanda.timingFor('M')
+  assert.deepEqual(bufanda.waypoints(), [-15, 25, -15])
+  assert.equal(bufanda.progressAt('M', 0.1, { timing }).deviation, -15)
+  assert.equal(bufanda.progressAt('M', 0.75, { timing }).deviation, 25)
+  assert.equal(bufanda.startDeviation(bufanda.normalizeRange()), -15)
+  // El hilo: quieto al inicio, cruza la fila en la ida, espera en la permanencia y vuelve.
+  assert.equal(threadState(0.1, timing).lay, 0)
+  assert.ok(threadState(0.4, timing).lay > 0.3)
+  assert.equal(threadState(0.75, timing).lay, 1)
+  assert.ok(threadState(1.59, timing).lay < 0.01)
+  // La mano: el antebrazo no se mueve, la palma sigue abajo y la desviación pedida es la lograda.
+  const rig = wrist.createRig()
+  const elbow = wrist.poseAt(rig, 0).antebrazo.head
+  for (let d = -25; d <= 40; d += 5) {
+    const w = wrist.poseAt(rig, d)
+    assert.ok(w.antebrazo.head.distanceTo(elbow) < 1e-9)
+    assert.ok(Math.abs(wrist.handDeviation(w) - d) < 0.5, `desviación ${d}°`)
+    assert.ok(Math.abs(wrist.handLift(w)) < 0.2, `sin levantar la mano a ${d}°`)
+    const c = wrist.clearances(rig, w)
+    assert.ok(c.fingers > 0.0005 && c.thumb > 0.01, `desviación ${d}°`)
+  }
+  // El rincón del zorro queda fuera de la mano en celular, tablet y escritorio.
+  for (const [width, height] of [[375, 420], [768, 560], [1280, 640]]) {
+    const f = scarfFraming.computeFraming({ width, height, insets: { top: 8, bottom: 8 } })
+    const l = scarfFraming.forestLayout(f, { total: 6 })
+    const r = f.rangeRect
+    assert.ok(r.minX >= -1 && r.maxX <= 1 && r.maxY <= 1, `${width}×${height}`)
+    const apart = l.scarf.y0 > r.maxY || l.scarf.x0 > r.maxX || l.scarf.x1 < r.minX
+    assert.ok(apart, `${width}×${height}: la bufanda no toca la mano`)
+  }
+  assert.equal(scarfFraming.firstRow(20, 12, 15), 4)
 })

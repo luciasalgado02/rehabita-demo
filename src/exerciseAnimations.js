@@ -104,4 +104,18 @@ export const exerciseAnimations = {
       rewardText: (count) => `${count} ${count === 1 ? 'boya alcanzada' : 'boyas alcanzadas'}`,
     },
   },
+  'muneca-desviaciones': {
+    name: 'Desviaciones',
+    speedRates,
+    activity: {
+      load: () => import('./activities/bufanda/index.js'),
+      title: 'La bufanda del zorro',
+      intro: 'Empezó a nevar. ¿Le tejemos una bufanda al zorro?',
+      intervalPrompt: 'Empezá del lado del pulgar',
+      completeTitle: '¡Listo para salir a la nieve!',
+      endedTitle: 'Guardamos lo que tejimos. Podés descansar',
+      rewardToast: '¡Una franja más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'franja tejida' : 'franjas tejidas'}`,
+    },
+  },
 }

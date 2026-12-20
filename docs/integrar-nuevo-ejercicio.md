@@ -1,6 +1,6 @@
 # Cómo integrar la actividad 3D de un ejercicio nuevo
 
-Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales), la noche de los faroles (puños) y la bahía de los delfines (pronosupinación). Seguila igual para el próximo ejercicio.
+Esta guía sale de integrar el valle (elevación hacia adelante), el jardín (rotación interna y externa), el muelle (extensión), el puente de colores (elevación hacia los laterales), la noche de los faroles (puños), la bahía de los delfines (pronosupinación) y la bufanda del zorro (desviaciones de la muñeca). Seguila igual para el próximo ejercicio.
 
 ## La regla principal
 
@@ -56,6 +56,7 @@ Usá como modelo:
 - `puente/index.js`: igual al valle; la recompensa (un tramo del puente por vuelta) pasa a barra continua con más de 12 vueltas.
 - `faroles/index.js`: una sola mano en lugar del personaje; un farol por vuelta (si no entran, un farol grande y una tira de luces). Lo que no usa Three.js está en `lantern-fill.js`, `clips.js` y `hand.js`.
 - `bahia/index.js`: un antebrazo que gira; una boya por vuelta (con muchas, se ven solo las próximas). En la vista previa el delfín no avanza: `prepare` activa el avance. Lo que no usa Three.js está en `dolphin-state.js`, `clips.js` y `arm.js`.
+- `bufanda/index.js`: una mano vista desde arriba que va del lado del pulgar al del meñique, con el antebrazo quieto; una franja de bufanda por vuelta y, con la última, el zorro se la pone (`celebrate`). La mano de apoyo de la escena se carga solo si se pide. Lo que no usa Three.js está en `thread-state.js`, `clips.js` y `arm.js`.
 - `jardin/activity.js`: un escenario compartido por dos ejercicios, con un adaptador por bloque.
 - `muelle/index.js`: una actividad de generación anterior, que mueve los huesos cuadro a cuadro.
 
@@ -128,5 +129,6 @@ La amplitud y la permanencia de los prototipos **no** existen en el plan de Reha
 | `hombro-extension` | El muelle de las luciérnagas | `muelle/` |
 | `mano-puños` | La noche de los faroles | `faroles/` |
 | `antebrazo-pronosupinacion` | La bahía de los delfines | `bahia/` |
+| `muneca-desviaciones` | La bufanda del zorro | `bufanda/` |
 
-El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar, y la bahía muestra siempre el antebrazo derecho, el recorrido completo (palma abajo → palma arriba) y la permanencia de la ficha (0,7 s).
+El cielo del puente queda fijo en «amanecer»: el plan de Rehabita no tiene ese dato, igual que la amplitud y la permanencia. Por lo mismo, los faroles muestran siempre la mano derecha, el recorrido completo, la permanencia del video (1,3 s) y el color ámbar, y la bahía muestra siempre el antebrazo derecho, el recorrido completo (palma abajo → palma arriba) y la permanencia de la ficha (0,7 s). La bufanda muestra siempre la muñeca derecha, el antebrazo apoyado (sin mano de apoyo), el recorrido de la ficha (15° hacia el pulgar y 25° hacia el meñique), la permanencia de la ficha (0,3 s) y la lana mostaza y roja. Como `ExercisePlayer` no le avisa a la actividad cuándo empieza el descanso entre series, el zorro no se prueba la bufanda en ese momento, como sí hace en el prototipo.
