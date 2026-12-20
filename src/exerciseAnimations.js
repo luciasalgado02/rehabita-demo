@@ -137,4 +137,20 @@ export const exerciseAnimations = {
       sound: true,
     },
   },
+  'mano-prensiones': {
+    name: 'Prensiones',
+    speedRates,
+    activity: {
+      load: () => import('./activities/telar/index.js'),
+      title: 'El telar del sol',
+      intro: '¿Tejemos un amanecer punto por punto?',
+      intervalPrompt: 'Dejá la mano suelta',
+      completeTitle: '¡Salió el sol en tu tapiz!',
+      endedTitle: 'Guardamos tu tejido. Podés descansar',
+      rewardToast: '¡Una hilera más!',
+      rewardText: (count) => `${count} ${count === 1 ? 'hilera tejida' : 'hileras tejidas'}`,
+      // Con sonido: la nota de cada dedo, el telar, un vals suave de fondo y botón para silenciar.
+      sound: true,
+    },
+  },
 }

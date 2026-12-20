@@ -21,6 +21,10 @@ import * as elbow from './coro/rig.js'
 import { sweepTimeFor } from './coro/sweep.js'
 import * as chorusFraming from './coro/framing.js'
 import { MELODY, MUSIC, chirpNoteFor, songFor } from './coro/melody.js'
+import * as telar from './telar/row.js'
+import { pinchAt as telarPinchAt, promptFor as telarPrompt, PINCHES as TELAR_PINCHES } from './telar/clips.js'
+import { FINGER_NOTES, MUSIC as TELAR_MUSIC } from './telar/sound.js'
+import * as loomFraming from './telar/framing.js'
 import { applyClipPose, createSkeleton, waypoints as puenteWaypoints } from './puente/poses.js'
 import { waypoints } from './jardin/poses.js'
 import * as gesture from './muelle/gesture.js'
@@ -39,6 +43,7 @@ test('each activity cycle starts and ends at rest, with the durations of the ref
     ['bahía D', bahia.cycleDuration(bahia.timingFor('D')), (t) => bahia.progressAt('D', t).shape, 2.5],
     ['bufanda M', bufanda.cycleDuration(bufanda.timingFor('M')), (t) => bufanda.progressAt('M', t).shape, 1.6],
     ['coro C', coro.cycleDuration(coro.timingFor('C')), (t) => coro.progressAt('C', t).shape, 3.2],
+    ['telar (una hilera)', telar.cycleSeconds, (t) => telar.rowFrame(t).level, 8],
   ]
   for (const [name, T, levelAt, expected] of cases) {
     assert.ok(Math.abs(T - expected) < 1e-9, `${name}: ${T}`)
@@ -85,6 +90,7 @@ test('every registered activity points to an exercise in the catalog and has its
     'hombro-extension',
     'hombro-rotacion-externa',
     'hombro-rotacion-interna',
+    'mano-prensiones',
     'mano-puños',
     'muneca-desviaciones',
   ])
@@ -268,4 +274,30 @@ test('the chorus: the elbow bends to the shoulder in strict profile, and the bir
   const pc = (f) => ((Math.round(12 * Math.log2(f / 261.63)) % 12) + 12) % 12
   const notes = [...MUSIC.chords.flatMap(([bass, ch]) => [bass, ...ch]), ...MELODY.map(([f]) => f)]
   for (const f of notes) assert.ok([0, 2, 4, 5, 7, 9, 11].includes(pc(f)), `${f} Hz`)
+})
+
+test('the loom: one row per cycle, thumb to index, middle, ring and little finger, one point per pinch', () => {
+  // Una hilera = 4 pinzas de 1,5 + H s con H = 0,5 s: 8 s; un punto al terminar cada apertura.
+  assert.ok(Math.abs(telar.PINCH_SECONDS - 2) < 1e-9)
+  assert.deepEqual([0.1, 1.9, 2.1, 4.1, 6.1, 7.99, 8].map((t) => telar.rowFrame(t).points), [0, 0, 1, 2, 3, 3, 4])
+  assert.deepEqual([0.5, 2.5, 4.5, 6.5].map((t) => telar.rowFrame(t).finger), ['indice', 'medio', 'anular', 'menique'])
+  // Yemas juntas en la permanencia de cada pareja y reposo entre una y otra.
+  for (const slot of [0, 1, 2, 3]) {
+    assert.ok(telar.rowFrame(slot * 2 + 1.2).level > 0.999, `pareja ${slot + 1}: contacto`)
+    assert.ok(telar.rowFrame(slot * 2 + 0.01).level < 1e-6, `pareja ${slot + 1}: arranca en reposo`)
+  }
+  assert.equal(telarPinchAt(1.2).phase, 'hold')
+  assert.equal(telarPrompt('anular', 'hold'), 'Formá una O suave')
+  assert.equal(telarPrompt('anular', 'open'), 'Separá las yemas')
+  // Cada pareja tiene su clip y su hilo; su nota está en fa mayor, como el vals de fondo.
+  assert.deepEqual(Object.values(TELAR_PINCHES).map((p) => p.clipName), ['PinzaIndice', 'PinzaMedio', 'PinzaAnular', 'PinzaMenique'])
+  const pc = (f) => ((Math.round(12 * Math.log2(f / 261.63)) % 12) + 12) % 12
+  const notes = [...Object.values(FINGER_NOTES), ...TELAR_MUSIC.chords.flatMap(([bass, ch]) => [bass, ...ch])]
+  for (const f of notes) assert.ok([0, 2, 4, 5, 7, 9, 10].includes(pc(f)), `${f} Hz`)
+  // El telar no toca la palma ni las yemas en celular, tablet y escritorio.
+  for (const [width, height] of [[375, 420], [768, 560], [1280, 640]]) {
+    const f = loomFraming.computeFraming({ width, height, side: 'derecha', insets: { top: 8, bottom: 8 } })
+    assert.ok(!loomFraming.overlaps(f.loom, f.padsRect), `${width}×${height}: yemas libres`)
+    assert.ok(!loomFraming.overlaps(f.loom, f.palmRect), `${width}×${height}: palma libre`)
+  }
 })
