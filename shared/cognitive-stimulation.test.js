@@ -24,10 +24,11 @@ function seeded(seed) {
   }
 }
 
-test('each question stays up to 60 seconds and its timer stops while paused or between repetitions', () => {
-  assert.equal(COGNITIVE_QUESTION_DURATION_SECONDS, 60)
-  assert.equal(advanceCognitiveQuestionTimer(60000, 1000, true), 59000)
-  assert.equal(advanceCognitiveQuestionTimer(59000, 5000, false), 59000)
+test('each question stays 30 seconds and its timer stops while paused', () => {
+  assert.equal(COGNITIVE_QUESTION_DURATION_SECONDS, 30)
+  assert.ok(COGNITIVE_QUESTION_DURATION_SECONDS <= 60)
+  assert.equal(advanceCognitiveQuestionTimer(30000, 1000, true), 29000)
+  assert.equal(advanceCognitiveQuestionTimer(29000, 5000, false), 29000)
   assert.equal(advanceCognitiveQuestionTimer(500, 1000, true), 0)
   assert.equal(advanceCognitiveQuestionTimer(1000, -50, true), 1000)
 })

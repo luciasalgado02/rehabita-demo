@@ -254,8 +254,6 @@
 .cognitive-question-card p { margin: 0; color: var(--mint-dark); font-size: calc(13px * var(--text-scale, 1)); font-weight: 700; }
 .cognitive-question-card strong { font-size: calc(18px * var(--text-scale, 1)); line-height: 1.45; }
 .cognitive-question-card span { color: var(--muted); font-size: calc(13px * var(--text-scale, 1)); }
-.cognitive-question-card .cognitive-question-answer { justify-self: start; margin-top: 4px; padding: 8px 16px; border: 1px solid var(--mint-dark); border-radius: 999px; color: var(--mint-dark); background: transparent; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; cursor: pointer; }
-.cognitive-question-card .cognitive-question-answer:hover, .cognitive-question-card .cognitive-question-answer:focus-visible { background: rgba(255, 255, 255, .6); }
 .exercise-rest-overlay { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; color: var(--ink); background: rgba(238, 248, 245, .97); text-align: center; }
 .exercise-rest-overlay p { margin: 0; font-size: calc(1.1rem * var(--text-scale, 1)); font-weight: 700; }
 .exercise-rest-overlay strong { color: var(--mint-dark); font-size: calc(3.2rem * var(--text-scale, 1)); line-height: 1; font-variant-numeric: tabular-nums; }
@@ -290,9 +288,7 @@
 .dark-mode .exercise-rest-overlay { color: var(--ink); background: rgba(32, 51, 51, .97); }
 .dark-mode .cognitive-question-card { border-color: var(--line); border-left-color: var(--mint); background: #29403f; }
 .dark-mode .cognitive-question-card p { color: #a8e6db; }
-.dark-mode .cognitive-question-card .cognitive-question-answer { border-color: #a8e6db; color: #a8e6db; }
-.dark-mode .cognitive-question-card .cognitive-question-answer:hover, .dark-mode .cognitive-question-card .cognitive-question-answer:focus-visible { background: rgba(168, 230, 219, .12); }
-.dark-mode .exercise-safety-notice { border-color: #8d7743; background: #453a23; }
+.dark-mode .dark-mode .dark-mode .exercise-safety-notice { border-color: #8d7743; background: #453a23; }
 .dark-mode .exercise-safety-notice > div > span { background: #705b28; color: #ffe19a; }
 .dark-mode .exercise-rest-overlay strong { color: #a8e6db; }
 .dark-mode .exercise-progress-track { background: #29403f; }

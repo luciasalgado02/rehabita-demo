@@ -47,7 +47,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const [playbackError, setPlaybackError] = useState('')
   const [sessionId, setSessionId] = useState(null)
   const [isSessionLoading, setIsSessionLoading] = useState(isSession)
-  const [isVideoPlaying, setIsVideoPlaying] = useState(false)
+  const [, setIsVideoPlaying] = useState(false)
   const [cognitiveQuestion, setCognitiveQuestion] = useState(null)
   const [isQuestionDismissing, setIsQuestionDismissing] = useState(false)
   const [isActivityReady, setIsActivityReady] = useState(false)
@@ -74,6 +74,8 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   const cognitiveQuestionIdRef = useRef(0)
   const cognitiveQuestionDismissalRef = useRef(null)
   const rewardToastTimerRef = useRef(null)
+  const isCognitiveQuestionVisible = !isPaused && !endedEarly &&
+    (progress.phase === 'playing' || progress.phase === 'interval' || progress.phase === 'rest')
 
   useEffect(() => {
     isPausedRef.current = isPaused
@@ -207,8 +209,9 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
   }, [isSession, isPaused, progress.phase, sessionId])
 
   useEffect(() => {
-    if (!cognitiveQuestion || isQuestionDismissing || isPaused ||
-      progress.phase !== 'playing' || !isVideoPlaying) return undefined
+    // La pregunta queda a la vista sin cortes (también en los intervalos y el descanso) y su tiempo
+    // corre mientras se ve; en la pausa se oculta y conserva lo que le falta.
+    if (!cognitiveQuestion || isQuestionDismissing || !isCognitiveQuestionVisible) return undefined
     let lastTick = performance.now()
     const timerId = window.setInterval(() => {
       const now = performance.now()
@@ -230,7 +233,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
       }
     }, 100)
     return () => window.clearInterval(timerId)
-  }, [cognitiveQuestion, isPaused, isQuestionDismissing, isVideoPlaying, progress.phase])
+  }, [cognitiveQuestion, isCognitiveQuestionVisible, isQuestionDismissing])
 
   useEffect(() => () => {
     mountedRef.current = false
@@ -353,18 +356,6 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
       question: questions[index],
     }))
     cognitiveNextIndexRef.current = 0
-  }
-
-  // El paciente respondió: la pregunta se cierra antes de los 60 s.
-  const answerCognitiveQuestion = () => {
-    if (!cognitiveQuestionRef.current || isQuestionDismissing) return
-    setIsQuestionDismissing(true)
-    cognitiveQuestionDismissalRef.current = window.setTimeout(() => {
-      cognitiveQuestionRef.current = null
-      cognitiveQuestionDismissalRef.current = null
-      setCognitiveQuestion(null)
-      setIsQuestionDismissing(false)
-    }, 220)
   }
 
   const showRewardToast = () => {
@@ -593,7 +584,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
           </div>
         )}
 
-        {cognitiveQuestion && progress.phase === 'playing' && !isPaused && isVideoPlaying && (
+        {cognitiveQuestion && isCognitiveQuestionVisible && (
           <aside
             className={`cognitive-question-card${isQuestionDismissing ? ' is-dismissing' : ''}`}
             role="status"
@@ -602,9 +593,6 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
             <p>Un momento para pensar</p>
             <strong key={cognitiveQuestion.id}>{cognitiveQuestion.text}</strong>
             <span>Podés responder en voz alta.</span>
-            <button type="button" className="cognitive-question-answer" onClick={answerCognitiveQuestion} disabled={isQuestionDismissing}>
-              Ya respondí
-            </button>
           </aside>
         )}
 

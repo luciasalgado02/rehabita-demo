@@ -1,4 +1,5 @@
-export const COGNITIVE_QUESTION_DURATION_SECONDS = 60
+// Cada pregunta queda a la vista 30 s seguidos (tiempo de lectura holgado) y se cierra sola.
+export const COGNITIVE_QUESTION_DURATION_SECONDS = 30
 // Cantidad de preguntas por ejercicio: la elige la terapeuta en cada ejercicio de la planificación.
 export const COGNITIVE_QUESTION_COUNT_LIMITS = Object.freeze({ min: 1, max: 10 })
 export const DEFAULT_COGNITIVE_QUESTION_COUNT = 2
