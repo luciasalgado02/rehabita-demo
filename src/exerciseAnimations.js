@@ -1,6 +1,8 @@
 // Cómo se muestra cada ejercicio. Un ejercicio con «activity» usa una actividad 3D
 // (src/activities/<carpeta>/); si no, se reproduce «videoSrc».
 // speedRates se aplica una sola vez: al video (playbackRate) o al reloj de la actividad.
+// activity.cycleSeconds: lo que dura una vuelta a velocidad media (el mismo valor que exporta la
+// actividad; lo usa el formulario para avisar si entran las preguntas de estimulación cognitiva).
 const speedRates = Object.freeze({
   lenta: 0.75,
   media: 1,
@@ -17,6 +19,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/valle/index.js'),
+      cycleSeconds: 4.5,
       title: 'El valle de los globos',
       intro: 'Hoy vamos a llenar el cielo de globos',
       intervalPrompt: 'Dejá los brazos a los costados',
@@ -31,6 +34,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/puente/index.js'),
+      cycleSeconds: 6.5,
       title: 'El puente de colores',
       intro: 'El zorro quiere volver a casa. ¿Le armamos un puente?',
       intervalPrompt: 'Dejá los brazos a los costados',
@@ -45,6 +49,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/jardin/flores.js'),
+      cycleSeconds: 4.5,
       title: 'El jardín de las mariposas · La flor escondida',
       intervalPrompt: 'Dejá los brazos a los costados',
       completeTitle: '¡Mirá cómo quedó tu jardín!',
@@ -58,6 +63,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/jardin/mariposas.js'),
+      cycleSeconds: 5,
       title: 'El jardín de las mariposas · El vuelo de las alas',
       intervalPrompt: 'Dejá los brazos a los costados',
       completeTitle: '¡Mirá cómo quedó tu jardín!',
@@ -71,6 +77,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/muelle/index.js'),
+      cycleSeconds: 3.4,
       title: 'El muelle de las luciérnagas',
       intervalPrompt: 'Dejá los brazos a los costados',
       completeTitle: '¡El camino está iluminado!',
@@ -84,6 +91,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/faroles/index.js'),
+      cycleSeconds: 4,
       title: 'La noche de los faroles',
       intro: 'Cae la noche sobre el lago. ¿Encendemos los faroles?',
       intervalPrompt: 'Cerrá la mano suavemente',
@@ -98,6 +106,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/bahia/index.js'),
+      cycleSeconds: 2.5,
       title: 'La bahía de los delfines',
       intro: 'Un delfín busca a su grupo. ¿Lo acompañamos por la bahía?',
       intervalPrompt: 'Empezá con la palma hacia abajo',
@@ -112,6 +121,7 @@ export const exerciseAnimations = {
     speedRates: wristDeviationSpeedRates,
     activity: {
       load: () => import('./activities/bufanda/index.js'),
+      cycleSeconds: 1.6,
       title: 'La bufanda del zorro',
       intro: 'Empezó a nevar. ¿Le tejemos una bufanda al zorro?',
       intervalPrompt: 'Empezá del lado del pulgar',
@@ -126,6 +136,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/coro/index.js'),
+      cycleSeconds: 3.2,
       title: 'El coro del amanecer',
       intro: 'Ya sale el sol. ¿Hacemos cantar al bosque?',
       intervalPrompt: 'Dejá el brazo al costado',
@@ -142,6 +153,7 @@ export const exerciseAnimations = {
     speedRates,
     activity: {
       load: () => import('./activities/telar/index.js'),
+      cycleSeconds: 8,
       title: 'El telar del sol',
       intro: '¿Tejemos un amanecer punto por punto?',
       intervalPrompt: 'Dejá la mano suelta',

@@ -94,7 +94,21 @@ test('every registered activity points to an exercise in the catalog and has its
     'mano-puños',
     'muneca-desviaciones',
   ])
+  // La duración de la vuelta del registro (la usa el aviso de preguntas) es la de cada actividad.
+  const cycles = {
+    'hombro-elevacion-hacia-adelante': valle.cycleDuration(valle.timingFor('F')),
+    'hombro-elevacion-laterales': puente.cycleDuration(puente.timingFor('L')),
+    'hombro-rotacion-interna': jardin.cycleDuration(jardin.timingFor('A')),
+    'hombro-rotacion-externa': jardin.cycleDuration(jardin.timingFor('B')),
+    'hombro-extension': gesture.cycleDuration(gesture.REFERENCE_TIMING),
+    'mano-puños': faroles.cycleDuration(faroles.timingFor('P')),
+    'antebrazo-pronosupinacion': bahia.cycleDuration(bahia.timingFor('D')),
+    'muneca-desviaciones': bufanda.cycleDuration(bufanda.timingFor('M')),
+    'codo-flexoextension': coro.cycleDuration(coro.timingFor('C')),
+    'mano-prensiones': telar.cycleSeconds,
+  }
   for (const [id, { activity, speedRates }] of withActivity) {
+    assert.ok(Math.abs(activity.cycleSeconds - cycles[id]) < 1e-9, `${id}: vuelta ${activity.cycleSeconds} s`)
     assert.ok(catalog.has(id), id)
     assert.equal(typeof activity.load, 'function')
     for (const key of ['title', 'intervalPrompt', 'completeTitle', 'endedTitle', 'rewardToast']) assert.ok(activity[key], `${id}.${key}`)

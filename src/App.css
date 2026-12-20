@@ -462,6 +462,8 @@
 .exercise-configuration-form .exercise-cognitive-section label { display: flex; align-items: center; gap: 9px; font-size: calc(14px * var(--text-scale, 1)); }
 .exercise-configuration-form .exercise-cognitive-section input[type="checkbox"] { flex: 0 0 auto; width: 18px; min-height: 18px; height: 18px; margin: 0; padding: 0; border-radius: 4px; background: transparent; accent-color: var(--mint-dark); }
 .exercise-configuration-form .exercise-cognitive-count { display: grid; align-items: stretch; }
+.exercise-cognitive-warning { margin: 0; padding: 10px 12px; border: 1px solid #e3c77d; border-radius: 10px; color: #6b5216; background: #fdf6e3; font-size: calc(13px * var(--text-scale, 1)); line-height: 1.5; }
+.dark-mode .exercise-cognitive-warning { border-color: #8d7743; color: #ffe19a; background: #453a23; }
 .exercise-configuration-form .form-message { grid-column: 1 / -1; margin: 0; }
 .exercise-configuration-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 6px; }
 .exercise-configuration-actions .primary-button, .exercise-configuration-actions .delete-cancel-button { min-height: 44px; margin: 0; padding: 10px 15px; border-radius: 9px; font: inherit; font-size: calc(14px * var(--text-scale, 1)); font-weight: 700; cursor: pointer; }

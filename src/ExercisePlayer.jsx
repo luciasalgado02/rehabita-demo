@@ -346,10 +346,11 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
 
   // Tanda de preguntas de este ejercicio: la cantidad que eligió la terapeuta, en momentos al azar
   // repartidos entre las repeticiones y sin repetir preguntas. Se arma una vez por entrada al ejercicio.
-  const initializeCognitiveSchedule = () => {
+  const initializeCognitiveSchedule = (cycleSeconds) => {
     const cognitive = configuration?.cognitiveStimulation
     if (!cognitive?.enabled || cognitiveScheduleRef.current !== null) return
-    const moments = createCognitiveQuestionSchedule(configuration, cognitive.questionCount)
+    const repetitionSeconds = Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? cycleSeconds / speedRate : 0
+    const moments = createCognitiveQuestionSchedule(configuration, cognitive.questionCount, Math.random, repetitionSeconds)
     const questions = selectCognitiveQuestions(moments.length)
     cognitiveScheduleRef.current = moments.map((completedRepetitions, index) => ({
       completedRepetitions,
@@ -527,8 +528,8 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                   totalCycles={totalRepetitions}
                   sound={activitySound}
                   ariaLabel={`${animation.name}: ${activity.title}`}
-                  onReady={() => {
-                    initializeCognitiveSchedule()
+                  onReady={({ cycleSeconds }) => {
+                    initializeCognitiveSchedule(cycleSeconds)
                     setIsActivityReady(true)
                   }}
                   onPlayingChange={handleActivityPlayingChange}
@@ -568,7 +569,7 @@ export default function ExercisePlayer({ exercise, configuration, preview = fals
                 muted
                 playsInline
                 preload="auto"
-                onLoadedMetadata={() => initializeCognitiveSchedule()}
+                onLoadedMetadata={(event) => initializeCognitiveSchedule(event.currentTarget.duration)}
                 onPlay={handleVideoPlay}
                 onPlaying={handleVideoPlaying}
                 onPause={handleVideoPause}

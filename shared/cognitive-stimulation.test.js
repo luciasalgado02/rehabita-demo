@@ -6,6 +6,9 @@ import {
   COGNITIVE_QUESTION_DURATION_SECONDS,
   createCognitiveQuestionSchedule,
   getCognitiveQuestionCountProblem,
+  getCognitiveQuestionTimeFit,
+  getCognitiveQuestionTimeWarning,
+  repetitionEndSeconds,
   getMaximumCognitiveQuestions,
   isValidCognitiveQuestionCount,
   selectCognitiveQuestions,
@@ -90,4 +93,47 @@ test('each batch uses distinct questions chosen at random from all categories', 
   const second = selectCognitiveQuestions(10, seeded(11))
   assert.notDeepEqual(first, second)
   assert.equal(selectCognitiveQuestions(0).length, 0)
+})
+
+test('the form warns when the exercise is too short to read every question, without blocking', () => {
+  // Prensiones 2 × 2 a velocidad media (8 s por vuelta), intervalo 2 s y descanso 6 s: 46 s.
+  const short = { repetitions: 2, series: 2, intervalSeconds: 2, restSeconds: 6 }
+  assert.deepEqual([1, 2, 3, 4].map((k) => repetitionEndSeconds(short, 8, k)), [8, 18, 32, 42])
+  assert.deepEqual(getCognitiveQuestionTimeFit(short, 8), { fit: 1, durationSeconds: 42 })
+  assert.equal(getCognitiveQuestionTimeWarning(short, 8, 1), null)
+  assert.match(getCognitiveQuestionTimeWarning(short, 8, 3), /dura unos 42 s.*30 s en pantalla.*solo se llega a leer 1 de las 3/)
+  // 10 × 2 a 4 s por vuelta, intervalo 1 s y descanso 20 s: 118 s, entran 3.
+  const long = { repetitions: 10, series: 2, intervalSeconds: 1, restSeconds: 20 }
+  assert.deepEqual(getCognitiveQuestionTimeFit(long, 4), { fit: 3, durationSeconds: 118 })
+  assert.equal(getCognitiveQuestionTimeWarning(long, 4, 3), null)
+  assert.match(getCognitiveQuestionTimeWarning(long, 4, 5), /dura unos 2 min.*solo se llegan a leer 3 de las 5/)
+  // Una sola vuelta corta: no hay tiempo para ninguna.
+  assert.match(getCognitiveQuestionTimeWarning({ repetitions: 2, series: 1 }, 3, 1), /no alcanza para leer ninguna/)
+})
+
+test('with a known repetition time, questions start at least 30 seconds apart', () => {
+  const configuration = { repetitions: 15, series: 2, intervalSeconds: 1, restSeconds: 20 }
+  assert.ok(getCognitiveQuestionTimeFit(configuration, 4).fit >= 4)
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const schedule = createCognitiveQuestionSchedule(configuration, 4, seeded(seed), 4)
+    assert.ok(schedule.length >= 1 && schedule.length <= 4)
+    const times = schedule.map((k) => repetitionEndSeconds(configuration, 4, k))
+    assert.ok(times.every((t, i) => i === 0 || t - times[i - 1] >= COGNITIVE_QUESTION_DURATION_SECONDS), `semilla ${seed}: ${times}`)
+    assert.ok(schedule.every((k) => k >= 1 && k <= 29))
+    const end = repetitionEndSeconds(configuration, 4, 30)
+    assert.ok(times.every((t) => t + COGNITIVE_QUESTION_DURATION_SECONDS <= end), 'cada una se lee entera')
+  }
+  // Si el formulario no avisa (la cantidad entra), se agendan todas, sea cual sea el sorteo.
+  for (const [config, seconds] of [[{ repetitions: 15, series: 2, intervalSeconds: 1, restSeconds: 20 }, 4], [{ repetitions: 10, series: 2, intervalSeconds: 1, restSeconds: 20 }, 4], [{ repetitions: 12, series: 3, intervalSeconds: 0, restSeconds: 30 }, 3.2], [{ repetitions: 5, series: 2, intervalSeconds: 0, restSeconds: 10 }, 8]]) {
+    const { fit } = getCognitiveQuestionTimeFit(config, seconds)
+    for (let count = 1; count <= Math.min(fit, 10); count += 1) {
+      assert.equal(getCognitiveQuestionTimeWarning(config, seconds, count), null)
+      for (let seed = 1; seed <= 300; seed += 1) {
+        assert.equal(createCognitiveQuestionSchedule(config, count, seeded(seed), seconds).length, count, `${JSON.stringify(config)} ${count} semilla ${seed}`)
+      }
+    }
+  }
+  // Si no entran, se agendan solo las que tienen sus 30 s (nunca dos encimadas).
+  const short = createCognitiveQuestionSchedule({ repetitions: 2, series: 2, intervalSeconds: 2, restSeconds: 6 }, 3, seeded(5), 8)
+  assert.ok(short.length >= 1 && short.length <= 2)
 })

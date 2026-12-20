@@ -80,19 +80,95 @@ export function getCognitiveQuestionCountProblem(configuration, count) {
   return `Con ${total} repeticiones en total caben hasta ${available} ${available === 1 ? 'pregunta' : 'preguntas'} (una al terminar cada repetición). Sumá repeticiones o bajá la cantidad.`
 }
 
+// Momento (en segundos desde el inicio) en que termina la repetición número k, contando los
+// intervalos entre repeticiones y los descansos entre series. Ahí puede aparecer una pregunta.
+export function repetitionEndSeconds(configuration, repetitionSeconds, k) {
+  const { repetitions, intervalSeconds = 0, restSeconds = 0 } = configuration
+  const before = k - 1
+  const rests = Math.floor(before / repetitions)
+  return k * repetitionSeconds + (before - rests) * Number(intervalSeconds || 0) + rests * Number(restSeconds || 0)
+}
+
+// Cuántas preguntas entran como mucho, a 30 s cada una sin superponerse y leídas enteras antes de
+// que termine el ejercicio. repetitionSeconds: lo que dura una vuelta a la velocidad elegida.
+export function getCognitiveQuestionTimeFit(configuration, repetitionSeconds) {
+  const total = (configuration?.repetitions ?? 0) * (configuration?.series ?? 0)
+  if (!Number.isInteger(total) || total < 2 || !(repetitionSeconds > 0)) return { fit: 0, durationSeconds: 0 }
+  const durationSeconds = repetitionEndSeconds(configuration, repetitionSeconds, total)
+  let fit = 0
+  let freeAt = -Infinity
+  for (let k = 1; k < total; k += 1) {
+    const at = repetitionEndSeconds(configuration, repetitionSeconds, k)
+    if (at >= freeAt && at + COGNITIVE_QUESTION_DURATION_SECONDS <= durationSeconds) {
+      fit += 1
+      freeAt = at + COGNITIVE_QUESTION_DURATION_SECONDS
+    }
+  }
+  return { fit, durationSeconds }
+}
+
+// Aviso (no bloquea) si el ejercicio dura poco para leer todas las preguntas; null si alcanza.
+export function getCognitiveQuestionTimeWarning(configuration, repetitionSeconds, count) {
+  if (!isValidCognitiveQuestionCount(count)) return null
+  const { fit, durationSeconds } = getCognitiveQuestionTimeFit(configuration, repetitionSeconds)
+  if (!(durationSeconds > 0) || count <= fit) return null
+  const minutes = durationSeconds >= 90
+    ? `unos ${Math.round(durationSeconds / 60)} min`
+    : `unos ${Math.round(durationSeconds)} s`
+  const reach = fit === 0
+    ? 'no alcanza para leer ninguna'
+    : `solo se ${fit === 1 ? 'llega' : 'llegan'} a leer ${fit} de las ${count}`
+  return `Este ejercicio dura ${minutes}. Cada pregunta queda ${COGNITIVE_QUESTION_DURATION_SECONDS} s en pantalla, así que ${reach}. Podés sumar repeticiones o bajar la cantidad.`
+}
+
 // Momentos de aparición: tras qué repetición completada se muestra cada pregunta. Los cambios de
 // repetición se reparten en tantos tramos iguales como preguntas, y en cada tramo se elige uno al
 // azar: aparecen en distintos momentos cada vez, pero repartidas a lo largo del ejercicio.
-export function createCognitiveQuestionSchedule(configuration, count, random = Math.random) {
+// Si se conoce lo que dura cada vuelta a la velocidad elegida (repetitionSeconds), además cada
+// pregunta tiene sus 30 s completos antes de la siguiente y antes del final del ejercicio.
+export function createCognitiveQuestionSchedule(configuration, count, random = Math.random, repetitionSeconds = 0) {
   const total = (configuration?.repetitions ?? 0) * (configuration?.series ?? 0)
-  const boundaries = Number.isInteger(total) && total > 1 ? total - 1 : 0
-  const questions = Math.min(Number.isInteger(count) ? count : 0, boundaries)
+  if (!Number.isInteger(total) || total < 2) return []
+  const timed = repetitionSeconds > 0
+  const endAt = (k) => repetitionEndSeconds(configuration, repetitionSeconds, k)
+  const duration = timed ? endAt(total) : 0
+  // Cambios de repetición posibles; con tiempo conocido, solo los que dejan leer la pregunta entera.
+  const candidates = Array.from({ length: total - 1 }, (_, index) => index + 1)
+    .filter((k) => !timed || endAt(k) + COGNITIVE_QUESTION_DURATION_SECONDS <= duration)
+  const questions = Math.min(Number.isInteger(count) ? count : 0, candidates.length)
   if (questions <= 0) return []
-  return Array.from({ length: questions }, (_, index) => {
-    const from = Math.floor((index * boundaries) / questions)
-    const to = Math.floor(((index + 1) * boundaries) / questions)
-    return 1 + from + Math.min(to - from - 1, Math.floor(random() * (to - from)))
+  const picks = Array.from({ length: questions }, (_, index) => {
+    const from = Math.floor((index * candidates.length) / questions)
+    const to = Math.floor(((index + 1) * candidates.length) / questions)
+    return from + Math.min(to - from - 1, Math.floor(random() * (to - from)))
   })
+  if (!timed) return picks.map((index) => candidates[index])
+  // Cada pregunta se corre hasta que la anterior haya tenido sus 30 s. Una que ya no llega a tener
+  // su lugar no se agenda (igual quedaría esperando sin aparecer); el formulario avisa a la
+  // terapeuta cuando el ejercicio es corto para la cantidad elegida.
+  // latest[i]: el momento más tardío para la pregunta i que todavía deja lugar a las siguientes.
+  const latest = new Array(questions)
+  let limit = candidates.length - 1
+  for (let i = questions - 1; i >= 0; i -= 1) {
+    if (i < questions - 1) {
+      const nextAt = endAt(candidates[latest[i + 1]])
+      while (limit >= 0 && endAt(candidates[limit]) + COGNITIVE_QUESTION_DURATION_SECONDS > nextAt) limit -= 1
+    }
+    latest[i] = Math.max(limit, 0)
+    limit -= 1
+  }
+  const spaced = []
+  let freeAt = -Infinity
+  let last = -1
+  for (const [i, pick] of picks.entries()) {
+    let index = Math.max(Math.min(pick, latest[i]), last + 1)
+    while (index < candidates.length && endAt(candidates[index]) < freeAt) index += 1
+    if (index >= candidates.length) break
+    spaced.push(candidates[index])
+    last = index
+    freeAt = endAt(candidates[index]) + COGNITIVE_QUESTION_DURATION_SECONDS
+  }
+  return spaced
 }
 
 function getCognitiveQuestionPool(categories) {

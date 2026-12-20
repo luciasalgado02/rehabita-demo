@@ -14,6 +14,7 @@ import {
   COGNITIVE_QUESTION_COUNT_LIMITS,
   DEFAULT_COGNITIVE_QUESTION_COUNT,
   getCognitiveQuestionCountProblem,
+  getCognitiveQuestionTimeWarning,
 } from '../shared/cognitive-stimulation'
 import {
   hasUnsavedAccessibilityChanges,
@@ -1183,6 +1184,19 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
     cognitiveQuestionCount: String(configuration?.cognitiveStimulation?.questionCount ?? DEFAULT_COGNITIVE_QUESTION_COUNT),
   }))
   const [error, setError] = useState('')
+  // Aviso si el ejercicio dura poco para leer todas las preguntas (30 s cada una). Solo para los
+  // ejercicios con actividad 3D, que tienen una vuelta de duración conocida; no impide guardar.
+  const animation = exerciseAnimations[exercise.id]
+  const cycleSeconds = animation?.activity?.cycleSeconds
+  const speedRate = animation?.speedRates?.[form.speed] ?? 1
+  const cognitiveTimeWarning = form.cognitiveEnabled && cycleSeconds
+    ? getCognitiveQuestionTimeWarning({
+      repetitions: Number(form.repetitions),
+      series: Number(form.series),
+      intervalSeconds: Number(form.intervalSeconds || 0),
+      restSeconds: Number(form.restSeconds || 0),
+    }, cycleSeconds / speedRate, Number(form.cognitiveQuestionCount))
+    : null
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -1331,6 +1345,7 @@ function ExerciseConfigurationModal({ exercise, configuration, isSaving, onCance
                 onChange={(event) => setForm((current) => ({ ...current, cognitiveQuestionCount: event.target.value }))}
               />
             </label>
+            {cognitiveTimeWarning && <p className="exercise-cognitive-warning" role="status">{cognitiveTimeWarning}</p>}
           </fieldset>
           {error && <p className="form-message error-message" role="alert">{error}</p>}
           <div className="exercise-configuration-actions">
